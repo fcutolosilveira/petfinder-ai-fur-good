@@ -3,8 +3,8 @@
 Two tabs, nothing else:
 
 1. ``Group-Buy Batch (Demo)``  -- the *SIMULATED* money flow of
-   ``core/batch_sim.py`` (group-buy vouchers, simulated DuitNow QR checkout and
-   escrow, voucher allocation, micro-rescuer anti-abuse checks).
+   ``core/batch_sim.py`` (group-buy vouchers, simulated FPX / DuitNow QR checkout
+   and escrow, voucher allocation, micro-rescuer anti-abuse checks).
 2. ``Live Rescue Risk Scorer`` -- the trained LightGBM stall-risk model behind
    ``core/scoring.py``: one listing at a time (web form or raw JSON) and a CSV
    batch.
@@ -50,6 +50,25 @@ STATE_OPTIONS: dict[str, int | None] = {
     "Other / unknown state": None,
 }
 YES_NO_NOT_SURE = {"Yes (1)": 1, "No (2)": 2, "Not sure (3)": 3}
+
+# SimulationAssumptions fields whose default comes from a PUBLISHED Malaysian price
+# list (see the header of core/batch_sim.py). "VERIFIED (published)" still means
+# "printed by a clinic, shelter or gateway" - never "paid by this app".
+PUBLISHED_PRICE_REFERENCES: dict[str, str] = {
+    "clinic_list_price_myr": (
+        "VERIFIED range: Selangor/KL private clinics, cat RM 250-600, dog RM 180-800 "
+        "(the RM 350 point inside it is ASSUMED)"
+    ),
+    "payment_fee_flat_myr": "VERIFIED: FPX via Billplz Basic, RM 1.25 per transaction",
+    "payment_fee_rate": "VERIFIED: DuitNow QR via HitPay, 1.2% of the ticket",
+    "vaccine_unit_cost_myr": "VERIFIED: SPCA Selangor, vaccination RM 50",
+    "shelter_cat_monthly_myr": (
+        "VERIFIED: SPCA Selangor, ~RM 250/month upkeep - cost avoided, NOT revenue"
+    ),
+    "shelter_dog_monthly_myr": (
+        "VERIFIED: SPCA Selangor, ~RM 415/month upkeep - cost avoided, NOT revenue"
+    ),
+}
 
 
 def _model_kwargs(bundle: dict[str, Any] | None) -> dict[str, Any]:
@@ -161,8 +180,10 @@ def _sidebar(bundle: dict[str, Any] | None) -> None:
             f"Top-10% precision {VERIFIED_TOP10_PRECISION:.1%} vs "
             f"{VERIFIED_RANDOM_PRECISION:.1%} for random picks "
             f"({VERIFIED_TOP10_PRECISION / VERIFIED_RANDOM_PRECISION:.2f}x), measured on the "
-            "PRIMARY protocol `cold_start` with the shipped artifact. Every price, discount, "
-            "no-show, conversion rate and anti-abuse threshold below is ASSUMED."
+            "PRIMARY protocol `cold_start` with the shipped artifact. Every conversion rate, "
+            "no-show rate, discount and anti-abuse threshold below is ASSUMED; the clinic, "
+            "vaccine, shelter and gateway prices are published Malaysian price lists that "
+            "this app never paid."
         )
 
 
@@ -177,28 +198,50 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
     active_users = c1.number_input(
         "Active users / month (MAU)", min_value=50, max_value=500_000,
         value=defaults.active_users, step=100,
+        help="ASSUMED (not measured): monthly active PetFinder users. With the 5% tutor "
+             "buyer rate it sets how many paid vouchers the simulated month contains.",
     )
     tutor_price = c2.number_input(
         "Tutor price per voucher (RM)", min_value=0.0, max_value=500.0,
         value=defaults.tutor_price_myr, step=5.0,
+        help="ASSUMED: what a tutor pays for their own pet's vaccine + sterilisation. "
+             f"RM {defaults.tutor_price_myr:,.0f} keeps a RM "
+             f"{defaults.clinic_list_price_myr - defaults.tutor_price_myr:,.0f} saving under the "
+             "private-clinic list price; drop it below the clinic batch cost and the batch "
+             "loses money.",
     )
     list_price = c3.number_input(
         "Clinic walk-in list price (RM)", min_value=0.0, max_value=1_000.0,
         value=defaults.clinic_list_price_myr, step=5.0,
+        help="VERIFIED (published): private-clinic vaccine + sterilisation in Selangor/KL is "
+             "published at RM 250-600 for a cat and RM 180-800 for a dog. The single RM "
+             f"{defaults.clinic_list_price_myr:,.0f} point inside that range is ASSUMED.",
     )
     discount = c4.slider(
-        "Off-peak batch discount", 0.0, 0.8, defaults.clinic_batch_discount, 0.05,
+        "Off-peak batch discount", 0.0, 0.8, defaults.clinic_batch_discount, 0.0001,
+        format="%.4f",
+        help="ASSUMED: discount the batch negotiates off the list price. 0.4857 lands the "
+             "clinic cost at ~RM 180 per voucher, the published SPCA Selangor low-cost "
+             "vaccine + neutering price.",
     )
 
     c5, c6, c7 = st.columns(3)
-    no_show = c5.slider("No-show rate of paid vouchers", 0.0, 0.5, defaults.no_show_rate, 0.01)
+    no_show = c5.slider(
+        "No-show rate of paid vouchers", 0.0, 0.5, defaults.no_show_rate, 0.01,
+        help="ASSUMED (not measured): share of paid vouchers never redeemed. Expired "
+             "vouchers are refunded, so this eats margin rather than revenue.",
+    )
     subsidy_share = c6.slider(
         "Share of gross margin redirected to micro-rescuers", 0.0, 1.0,
         defaults.subsidy_share_of_margin, 0.05,
+        help="ASSUMED: share of gross margin put into the subsidy pool that funds vouchers "
+             "for micro-rescuers; the rest is platform margin.",
     )
     batch_size = c7.number_input(
         "Tutors needed to close one batch", min_value=2, max_value=200,
         value=defaults.batch_size_target, step=1,
+        help="ASSUMED: paid tutors needed before one off-peak clinic batch is booked. Only "
+             "changes the number of batches reported, not the money totals.",
     )
 
     assumptions = batch_sim.SimulationAssumptions(
@@ -221,7 +264,18 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
     m3.metric("Gross margin (RM)", f"{month['gross_margin_rm']:,.2f}")
     m4.metric("Subsidy pool (RM)", f"{month['subsidy_pool_rm']:,.2f}")
     m5.metric("Net margin after subsidy (RM)", f"{month['net_margin_rm']:,.2f}")
-    m6.metric("Subsidised vouchers funded", int(month["subsidised_vouchers_funded"]))
+    m6.metric(
+        "Subsidised vouchers funded",
+        int(month["subsidised_vouchers_funded"]),
+        delta=f"or ~{month['subsidised_vaccines_equivalent']} vaccines",
+        delta_color="off",
+        help=(
+            "SIMULATED: full vaccine + sterilisation vouchers the subsidy pool pays for at the "
+            f"batch clinic cost (RM {month['clinic_unit_cost_rm']:,.2f}). The delta is the same "
+            f"pool spent on SPCA Selangor vaccinations (published price RM "
+            f"{month['vaccine_unit_cost_rm']:,.0f} each) instead."
+        ),
+    )
     st.caption(
         f"paying tutors {month['paying_tutors']} | batches opened {month['batches_opened']} | "
         f"vouchers redeemed {month['vouchers_redeemed']} | payment fees RM "
@@ -230,6 +284,30 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
         f"(simulated) {month['pets_served_simulated']} | Top-10% precision (verified, offline) "
         f"{month['offline_top10_precision_verified']:.1%} vs "
         f"{month['offline_random_precision_verified']:.1%} random"
+    )
+    saving_myr = assumptions.clinic_list_price_myr - assumptions.tutor_price_myr
+    saving_pct = saving_myr / assumptions.clinic_list_price_myr if assumptions.clinic_list_price_myr else 0.0
+    st.caption(
+        f"Tutor pays RM {assumptions.tutor_price_myr:,.2f} vs. batch clinic cost RM "
+        f"{month['clinic_unit_cost_rm']:,.2f} per voucher: the tutor saves RM {saving_myr:,.2f} "
+        f"({saving_pct:.1%}) on the RM {assumptions.clinic_list_price_myr:,.2f} walk-in list "
+        "price. SIMULATED."
+    )
+    fee = month["payment_fee_scenarios"]
+    st.caption(
+        f"Gateway fees for this month's {month['paying_tutors']} paid vouchers - PUBLISHED rates, "
+        f"SIMULATED: FPX flat RM {fee['fpx_flat_myr']:,.2f} vs. DuitNow QR "
+        f"{batch_sim.DUITNOW_QR_FEE_RATE:.1%} RM {fee['duitnow_qr_myr']:,.2f} vs. Touch 'n Go "
+        f"eWallet {batch_sim.TNG_EWALLET_MDR_RATE:.1%} RM {fee['tng_ewallet_mdr_myr']:,.2f} "
+        f"(applies from {batch_sim.TNG_EWALLET_MDR_FROM}, waived while monthly sales stay under "
+        f"RM {batch_sim.TNG_EWALLET_WAIVER_MONTHLY_MYR:,.0f}). Cheaper at this ticket: "
+        f"`{fee['cheaper_mode']}`. {batch_sim.PAYMENT_FEE_NOTICE}"
+    )
+    st.caption(
+        f"Reference only, NOT revenue: SPCA Selangor publishes about RM "
+        f"{assumptions.shelter_cat_monthly_myr:,.0f}/month to keep a cat and RM "
+        f"{assumptions.shelter_dog_monthly_myr:,.0f}/month to keep a dog in a shelter, so every "
+        "pet rehomed avoids that cost. No shelter saving is added to any figure above."
     )
 
     left, right = st.columns([3, 2])
@@ -241,21 +319,34 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
         with st.expander("Show the SimulationAssumptions table"):
             st.dataframe(
                 pd.DataFrame(
-                    [{"parameter": k, "value (ASSUMED)": v}
-                     for k, v in assumptions.as_dict().items()]
+                    [
+                        {
+                            "parameter": k,
+                            # str() keeps the column single-typed (payment_fee_mode is text)
+                            "value": str(v),
+                            "basis": PUBLISHED_PRICE_REFERENCES.get(k, "ASSUMED"),
+                        }
+                        for k, v in assumptions.as_dict().items()
+                    ]
                 ),
                 hide_index=True,
             )
             st.caption(
                 f"Only the {BASE_RATE:.1%} stall base rate and the {VERIFIED_TOP10_PRECISION:.1%} "
                 "Top-10% precision (shipped model, `cold_start` protocol) come from the Kaggle "
-                "data; every value above is an assumption to be replaced by pilot data."
+                "data. The clinic, vaccine, shelter and gateway prices are PUBLISHED Malaysian "
+                "price lists that this app never paid; every other value is ASSUMED and must be "
+                "replaced by pilot data."
             )
 
     st.divider()
     st.markdown("**Voucher allocation (simulated) - who gets the subsidised slots?**")
     candidates = demo_candidates()
-    budget = st.slider("Voucher budget for this batch (simulated)", 0, len(candidates), 3)
+    budget = st.slider(
+        "Voucher budget for this batch (simulated)", 0, len(candidates), 3,
+        help="ASSUMED: how many subsidised vouchers this demo batch can hand out. The "
+             "8-listing pool is synthetic; the ranking below is the real scoring code.",
+    )
     allocation = batch_sim.allocate_vouchers(candidates, budget, **_model_kwargs(bundle))
     st.caption(
         f"Ranked by `core.scoring.score_batch` (model source: `{allocation['model_source']}`). "
@@ -279,15 +370,43 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
 
     st.divider()
     st.markdown("**Micro-rescuer anti-abuse check - thresholds are ASSUMED**")
+    g = ASSUMED_GUARDRAILS
     g1, g2, g3 = st.columns(3)
-    phone = g1.checkbox("Phone verified", value=True)
-    account_age = g2.number_input("Account age (days)", min_value=0, max_value=3_650, value=120)
-    active_listings = g3.number_input("Active listings", min_value=0, max_value=1_000, value=4)
+    phone = g1.checkbox(
+        "Phone verified", value=True,
+        help="ASSUMED guardrail input: an unverified phone never reaches 'approve'.",
+    )
+    account_age = g2.number_input(
+        "Account age (days)", min_value=0, max_value=3_650, value=120,
+        help=f"ASSUMED threshold: the account must be at least {g['min_account_age_days']:g} "
+             "days old (a fresh account is sent to manual review).",
+    )
+    active_listings = g3.number_input(
+        "Active listings", min_value=0, max_value=1_000, value=4,
+        help=f"ASSUMED threshold: more than {g['max_active_listings']:g} active listings "
+             "looks like a reseller, not a micro-rescuer, and is rejected.",
+    )
     h1, h2, h3, h4 = st.columns(4)
-    vouchers_month = h1.number_input("Subsidised vouchers this month", min_value=0, max_value=20, value=0)
-    devices = h2.number_input("Accounts on the same device", min_value=1, max_value=20, value=1)
-    handovers = h3.number_input("Completed handovers", min_value=0, max_value=1_000, value=3)
-    flagged = h4.checkbox("Flagged for previous abuse", value=False)
+    vouchers_month = h1.number_input(
+        "Subsidised vouchers this month", min_value=0, max_value=20, value=0,
+        help=f"ASSUMED threshold: at most {g['max_subsidised_vouchers_per_month']:g} subsidised "
+             "vouchers per month per rescuer.",
+    )
+    devices = h2.number_input(
+        "Accounts on the same device", min_value=1, max_value=20, value=1,
+        help=f"ASSUMED threshold: more than {g['max_accounts_per_device']:g} accounts on one "
+             "device looks like a bot farm and goes to manual review.",
+    )
+    handovers = h3.number_input(
+        "Completed handovers", min_value=0, max_value=1_000, value=3,
+        help=f"ASSUMED threshold: at least {g['min_completed_handovers']:g} completed adoption "
+             "handover before a subsidy is approved.",
+    )
+    flagged = h4.checkbox(
+        "Flagged for previous abuse", value=False,
+        help="ASSUMED guardrail input: a previous abuse flag always blocks approval.",
+    )
+
 
     outcome = rescuer_subsidy_eligibility(
         {
@@ -318,8 +437,15 @@ def _batch_tab(bundle: dict[str, Any] | None) -> None:
 def _scorer_form() -> dict[str, Any]:
     """Collect one listing from the web form, in the Kaggle code convention."""
     r1 = st.columns(4)
-    pet_type = r1[0].selectbox("Type", ["Dog", "Cat"])
-    age = r1[1].number_input("Age (months; 0 = newborn)", min_value=0, max_value=600, value=6)
+    pet_type = r1[0].selectbox(
+        "Type", ["Dog", "Cat"],
+        help="Dog or Cat - a real feature of the Kaggle data (VERIFIED training column).",
+    )
+    age = r1[1].number_input(
+        "Age (months; 0 = newborn)", min_value=0, max_value=600, value=6,
+        help="Age in months as shown on the listing. VERIFIED input column; values above "
+             "255 are clipped to 255 with a warning, like the training data.",
+    )
     gender = r1[2].selectbox("Gender", list(_titled(GENDER_LABELS)))
     maturity = r1[3].selectbox("Maturity size", list(_titled(MATURITY_LABELS)))
 
@@ -331,13 +457,28 @@ def _scorer_form() -> dict[str, Any]:
 
     r3 = st.columns(4)
     sterilized = r3[0].selectbox("Sterilized", list(YES_NO_NOT_SURE))
-    fee = r3[1].number_input("Adoption fee (RM)", min_value=0.0, max_value=5_000.0, value=100.0, step=10.0)
+    fee = r3[1].number_input(
+        "Adoption fee (RM)", min_value=0.0, max_value=5_000.0, value=100.0, step=10.0,
+        help="Fee the rescuer asks per animal. VERIFIED input column; values above RM 1,000 "
+             "are clipped to 1,000 with a warning, like the training data.",
+    )
     state = r3[2].selectbox("State", list(STATE_OPTIONS))
-    quantity = r3[3].number_input("Litter size (Quantity)", min_value=1, max_value=50, value=1)
+    quantity = r3[3].number_input(
+        "Litter size (Quantity)", min_value=1, max_value=50, value=1,
+        help="How many animals the listing covers (Kaggle 'Quantity'). VERIFIED input column; "
+             "a high quantity is a real stall-risk signal.",
+    )
 
     r4 = st.columns(4)
-    photo = r4[0].number_input("Photos", min_value=0, max_value=50, value=3)
-    video = r4[1].number_input("Videos", min_value=0, max_value=10, value=0)
+    photo = r4[0].number_input(
+        "Photos", min_value=0, max_value=50, value=3,
+        help="Number of photos on the listing (Kaggle 'PhotoAmt'). VERIFIED input column; "
+             "fewer photos means higher predicted stall risk.",
+    )
+    video = r4[1].number_input(
+        "Videos", min_value=0, max_value=10, value=0,
+        help="Number of videos on the listing (Kaggle 'VideoAmt'). VERIFIED input column.",
+    )
     name = r4[2].text_input("Pet name", value="Milo")
     rescuer = r4[3].text_input("RescuerID (blank = brand-new rescuer)", value="")
     description = st.text_area(

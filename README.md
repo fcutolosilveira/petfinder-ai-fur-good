@@ -78,13 +78,29 @@ Facts, assumptions and simulations never appear mixed in the UI or in the API.
   It is **not** what the shipped `cold_start` model achieves, and must not be quoted as
   its result.
 
+**VERIFIED (published)** - Malaysian list prices, printed by clinics, a shelter and
+payment gateways. Published does **not** mean paid: this app never transacted any of it.
+Each default carries its source in the `core/batch_sim.py` comment and in the UI tooltip:
+
+- Private clinics, Selangor/KL: vaccine + sterilisation at **RM 250-600 for a cat** and
+  **RM 180-800 for a dog** (`clinic_list_price_myr = 350`, the single point inside the
+  published range is our choice).
+- SPCA Selangor low-cost rates (`spca.org.my`): vaccination **RM 50**
+  (`vaccine_unit_cost_myr`), vaccine + neutering **RM 180** - which is what the
+  off-peak discount lands on (`350 * (1 - 0.4857) = RM 180.005`); shelter upkeep
+  **~RM 250/month per cat** and **~RM 415/month per dog**, shown as a cost avoided and
+  **never** counted as revenue.
+- Gateway fee schedules: FPX via Billplz Basic **RM 1.25 flat per transaction**
+  (the default mode), DuitNow QR via HitPay **1.2%** (cheaper only below RM 104.17),
+  Touch 'n Go eWallet MDR **0.5% from 01/01/2027**, waived up to RM 4,000/month.
+
 **ASSUMED** (every threshold is exposed and named in code, none was measured):
 
 - `core/batch_sim.py::SimulationAssumptions`: tutor buyer rate (5% of MAU), tutor
-  price (RM 90), clinic list price (RM 120), off-peak batch discount (35%),
-  DuitNow QR fee (0.5%), share of margin redirected to subsidies (50%), tutors per
-  batch (20), batch close rate (80%), no-show rate (10%), FX (4.40), hosting and
-  inference cost (USD 0 - free tiers + local CPU).
+  price (RM 230 - a RM 120 / 34% saving against the RM 350 list price), off-peak batch
+  discount (0.4857), which gateway mode is used, share of margin redirected to
+  subsidies (50%), tutors per batch (20), batch close rate (80%), no-show rate (10%),
+  FX (4.40), hosting and inference cost (USD 0 - free tiers + local CPU).
 - `core/scoring.py::ASSUMED_GUARDRAILS`: minimum account age (30 days), maximum
   active listings (50), vouchers per month (2), accounts per device (3), completed
   handovers (1).
@@ -93,7 +109,7 @@ Facts, assumptions and simulations never appear mixed in the UI or in the API.
 
 **SIMULATED** (no real money, clinic, escrow or user involved):
 
-- The whole group-buy flow: pledge -> simulated DuitNow QR payment -> escrow ->
+- The whole group-buy flow: pledge -> simulated FPX / DuitNow QR payment -> escrow ->
   clinic confirmation -> release, with expired vouchers refunded (`ESCROW_STEPS`).
 - Revenue, clinic payout, margin, subsidy pool, voucher allocation and the
   "pets served" figure. The app shows a `SIMULATED CHECKOUT / ESCROW` badge and the
@@ -147,16 +163,26 @@ one-line "verified vs. assumed" reminder.
 `SIMULATED CHECKOUT / ESCROW` badge and the full notice on screen. Sliders for the
 `SimulationAssumptions` drive a simulated month (revenue, clinic payout, gross
 margin, subsidy pool, net margin, subsidised vouchers funded, payment fees, USD
-hosting + inference per 1,000 users). With the default assumptions and 1,000 MAU the
-simulation shows revenue RM 3,690.00, clinic payout RM 3,198.00, gross margin RM
-469.50, subsidy pool RM 234.75 and 3 subsidised vouchers - all ASSUMED inputs, not a
-forecast. If the tutor price drops below the batch clinic cost the page shows the
-`margin_warning` ("this batch loses money"). Below that: the escrow steps, the
+hosting + inference per 1,000 users). Every control has a tooltip that says what it
+controls and whether it is VERIFIED (published price) or ASSUMED, and the
+"SimulationAssumptions" table prints that same `basis` column next to each value.
+With the calibrated defaults (RM 350 list price, RM 230 tutor price, ~RM 180 clinic
+batch cost, FPX RM 1.25 flat) and 1,000 MAU the simulation shows revenue RM 9,430.00,
+clinic payout RM 7,380.20, gross margin RM 1,987.30, subsidy pool RM 993.65 and 5
+subsidised vouchers - or ~19 SPCA Selangor vaccinations at RM 50 each, shown as the
+metric delta. All of it is simulated, and the parts that are ASSUMED are labelled as
+such, not a forecast. A caption compares the published gateway fees for the same
+month (FPX flat RM 62.50 vs. DuitNow QR 1.2% RM 138.00 vs. Touch 'n Go eWallet 0.5%
+RM 57.50, waived under RM 4,000/month) and another states the SPCA Selangor shelter
+upkeep (RM 250/month cat, RM 415/month dog) as a cost avoided, **not** revenue. If
+the tutor price drops below the batch clinic cost the page shows the `margin_warning`
+("this batch loses money"). Below that: the escrow steps, the
 voucher allocation demo (a synthetic 8-listing pool ranked by the real scoring code)
 and the micro-rescuer anti-abuse check with its ASSUMED thresholds listed.
 
 **Tab 2 - Live Rescue Risk Scorer**: a web form in English labels (mapped back to the
-Kaggle integer codes), an optional raw-JSON text area, and a CSV batch (upload or
+Kaggle integer codes) where the main inputs carry a tooltip naming the VERIFIED Kaggle
+column they mirror, an optional raw-JSON text area, and a CSV batch (upload or
 paste) that scores only rows passing `validate_record` and shows the rejected rows
 with their errors, plus a download of the scored CSV. Invalid JSON, non-mapping JSON,
 out-of-range values and unreadable CSVs are reported on screen and never break the

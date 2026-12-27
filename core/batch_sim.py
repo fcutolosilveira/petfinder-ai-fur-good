@@ -10,14 +10,24 @@ show the money flow of the proposed mechanism in a way that a judge can audit:
         -> the ML model decides *which* micro-rescuer animals get those vouchers
         -> escrow holds the money until the clinic confirms the voucher was used
 
-Payment (DuitNow QR) and escrow are simulated; there is no payment provider
-integration, no physical goods and no logistics in this repository.
+Payment and escrow are simulated; there is no payment provider integration, no
+physical goods and no logistics in this repository.
 
-Every business number lives in :class:`SimulationAssumptions` and is marked
-ASSUMED.  Only two constants come from verified data and are named
-``VERIFIED_*``: the 28.0% stall base rate and the offline Top-10% precision of
-the SHIPPED artifact (57.2%), measured on the Kaggle ``train.csv`` under the
-PRIMARY ``cold_start`` protocol -- see ``TRAIN_REPORT.md``.
+Every business number lives in :class:`SimulationAssumptions`, and each field is
+labelled with where it comes from:
+
+* ``VERIFIED`` -- PUBLISHED Malaysian price lists (private-clinic sterilisation
+  prices, SPCA Selangor low-cost rates, Billplz FPX RM 1.25, HitPay DuitNow QR
+  1.2%, Touch 'n Go eWallet MDR 0.5%).  Published list prices, not prices this
+  app ever paid.
+* ``ASSUMED`` -- our own placeholders (tutor conversion, no-show, batch size,
+  share of margin redirected, FX, the single RM point inside a published range).
+  None of them was measured.
+
+Only two constants come from verified Kaggle data and are named ``VERIFIED_*``:
+the 28.0% stall base rate and the offline Top-10% precision of the SHIPPED
+artifact (57.2%), measured on the Kaggle ``train.csv`` under the PRIMARY
+``cold_start`` protocol -- see ``TRAIN_REPORT.md``.
 """
 
 from __future__ import annotations
@@ -41,6 +51,28 @@ VERIFIED_STALL_BASE_RATE = 0.28  # AdoptionSpeed == 4 share of the 14,993 rows
 VERIFIED_TOP10_PRECISION = 0.572
 VERIFIED_RANDOM_TOP10_PRECISION = 0.280
 
+# --- PUBLISHED Malaysian price references (reputable, but NOT paid by us) -----
+# This project never transacted any of this: the numbers below are list prices
+# printed by Malaysian clinics, shelters and payment gateways, used to replace the
+# first-draft guesses.  They are labelled "VERIFIED (published)" in the UI to keep
+# them apart from the ASSUMED parameters.
+#
+# Private clinics, Selangor / KL (published ranges for vaccine + sterilisation):
+#   cat RM 250-600, dog RM 180-800.
+# SPCA Selangor low-cost rates (spca.org.my): vaccination RM 50; low-cost
+#   vaccine + neutering RM 180; shelter upkeep ~RM 250/month for a cat and
+#   ~RM 415/month for a dog -- an avoided COST reference, never counted as revenue.
+# Payment gateways (published merchant fees):
+#   FPX via Billplz Basic: RM 1.25 flat per transaction.
+#   DuitNow QR via HitPay: 1.2% per transaction -> cheaper only below RM 104.17.
+#   Touch 'n Go eWallet MDR: 0.5% from 01/01/2027, waived up to RM 4,000/month.
+FPX_FLAT_FEE_MYR = 1.25
+DUITNOW_QR_FEE_RATE = 0.012
+TNG_EWALLET_MDR_RATE = 0.005
+TNG_EWALLET_MDR_FROM = "2027-01-01"
+TNG_EWALLET_WAIVER_MONTHLY_MYR = 4_000.0
+PAYMENT_FEE_MODES: tuple[str, ...] = ("fpx_flat", "duitnow_qr")
+
 IS_SIMULATION_NOTICE = (
     "SIMULATION: no real payment, clinic, escrow or user was involved. All business "
     "parameters are ASSUMED, not measured; only the stall base rate "
@@ -51,7 +83,7 @@ IS_SIMULATION_NOTICE = (
 
 ESCROW_STEPS: tuple[str, ...] = (
     "1. Tutor joins the batch and pledges a slot",
-    "2. DuitNow QR payment captured (SIMULATED)",
+    "2. Payment captured on the gateway page - FPX flat fee, SIMULATED",
     "3. Funds held in escrow until the clinic confirms the voucher was used",
     "4. Clinic confirms the voucher; escrow releases the batch price to the clinic",
     "5. Expired / no-show vouchers are refunded and their slot returns to the pool",
@@ -60,14 +92,33 @@ ESCROW_STEPS: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class SimulationAssumptions:
-    """Every field is an ASSUMED parameter of the simulation, not a fact."""
+    """SIMULATION parameters. Each field is labelled VERIFIED (published price) or ASSUMED.
+
+    VERIFIED means "taken from a published Malaysian price list" (clinic ranges,
+    SPCA Selangor low-cost rates, gateway fee schedules) -- it does NOT mean this
+    project ever paid or charged that price.  ASSUMED means our own placeholder.
+    The two are never mixed silently: the UI shows the label next to the control.
+    """
 
     active_users: int = 1000                 # ASSUMED monthly active users
     tutor_buyer_rate: float = 0.05           # ASSUMED share of MAU buying a voucher for their own pet
-    tutor_price_myr: float = 90.0            # ASSUMED price a tutor pays (must be above the batch clinic cost)
-    clinic_list_price_myr: float = 120.0     # ASSUMED walk-in clinic list price
-    clinic_batch_discount: float = 0.35      # ASSUMED off-peak batch discount (clinic cost = 120 * 0.65 = RM 78)
-    payment_fee_rate: float = 0.005          # ASSUMED DuitNow QR merchant fee
+    # ASSUMED: RM 230 saves the tutor RM 120 (34%) against the RM 350 private-clinic price
+    tutor_price_myr: float = 230.0
+    # VERIFIED range (Selangor/KL private clinics: cat RM 250-600, dog RM 180-800);
+    # the single RM 350 point inside that range is ASSUMED
+    clinic_list_price_myr: float = 350.0
+    # ASSUMED: lands the batch clinic cost at ~RM 180, the published SPCA Selangor
+    # low-cost vaccine + neutering price
+    clinic_batch_discount: float = 0.4857
+    # VERIFIED published fee schedules; which one we would use is ASSUMED
+    payment_fee_mode: str = "fpx_flat"       # "fpx_flat" (RM 1.25/transaction, Billplz Basic)
+    payment_fee_flat_myr: float = FPX_FLAT_FEE_MYR       # VERIFIED: FPX Billplz Basic RM 1.25 flat
+    payment_fee_rate: float = DUITNOW_QR_FEE_RATE        # VERIFIED: DuitNow QR HitPay 1.2% (mode duitnow_qr)
+    vaccine_unit_cost_myr: float = 50.0      # VERIFIED: SPCA Selangor published vaccination price
+    # VERIFIED but reference-ONLY: SPCA Selangor published monthly shelter upkeep.
+    # A cost avoided, NEVER counted as revenue in any figure below.
+    shelter_cat_monthly_myr: float = 250.0
+    shelter_dog_monthly_myr: float = 415.0
     subsidy_share_of_margin: float = 0.50    # ASSUMED share of gross margin redirected to micro-rescuers
     batch_size_target: int = 20              # ASSUMED tutors needed to close one batch
     batch_close_rate: float = 0.80           # ASSUMED share of batches that fill within 24-72h
@@ -77,8 +128,55 @@ class SimulationAssumptions:
     fx_myr_per_usd: float = 4.40             # ASSUMED exchange rate
     seed: int = 42
 
-    def as_dict(self) -> dict[str, float]:
+    def __post_init__(self) -> None:
+        if self.payment_fee_mode not in PAYMENT_FEE_MODES:
+            raise ValueError(
+                f"payment_fee_mode must be one of {PAYMENT_FEE_MODES}, "
+                f"got {self.payment_fee_mode!r}"
+            )
+
+    @property
+    def clinic_unit_cost_myr(self) -> float:
+        """Batch price paid to the clinic per redeemed voucher (SIMULATED)."""
+        return self.clinic_list_price_myr * (1.0 - self.clinic_batch_discount)
+
+    def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+PAYMENT_FEE_NOTICE = (
+    f"SIMULATED gateway fees from PUBLISHED fee schedules (no gateway, QR or wallet is "
+    f"integrated): FPX via Billplz Basic = RM {FPX_FLAT_FEE_MYR:.2f} flat per transaction; "
+    f"DuitNow QR via HitPay = {DUITNOW_QR_FEE_RATE:.1%} of the ticket, so FPX is cheaper "
+    f"above RM {FPX_FLAT_FEE_MYR / DUITNOW_QR_FEE_RATE:,.2f}; Touch 'n Go eWallet MDR = "
+    f"{TNG_EWALLET_MDR_RATE:.1%} from {TNG_EWALLET_MDR_FROM} and waived up to "
+    f"RM {TNG_EWALLET_WAIVER_MONTHLY_MYR:,.0f}/month. The simulation charges the FPX flat fee."
+)
+
+
+def payment_fee_scenarios(
+    n_tutors: int,
+    assumptions: SimulationAssumptions | None = None,
+) -> dict[str, Any]:
+    """What ``n_tutors`` paid vouchers would cost on each published gateway fee schedule.
+
+    SIMULATED arithmetic on PUBLISHED rates: no gateway was contacted and no fee was
+    paid.  The Touch 'n Go eWallet line is the 0.5% MDR that applies from
+    ``TNG_EWALLET_MDR_FROM`` and is waived while monthly sales stay under
+    ``TNG_EWALLET_WAIVER_MONTHLY_MYR``, so it is informational only here.
+    """
+    a = assumptions or SimulationAssumptions()
+    gross = n_tutors * a.tutor_price_myr
+    fpx_flat = n_tutors * a.payment_fee_flat_myr
+    duitnow_qr = gross * a.payment_fee_rate
+    return {
+        "mode_in_use": a.payment_fee_mode,
+        "fpx_flat_myr": fpx_flat,
+        "duitnow_qr_myr": duitnow_qr,
+        "tng_ewallet_mdr_myr": gross * TNG_EWALLET_MDR_RATE,
+        "cheaper_mode": "fpx_flat" if fpx_flat <= duitnow_qr else "duitnow_qr",
+        "fpx_cheaper_above_rm": a.payment_fee_flat_myr / a.payment_fee_rate,
+    }
 
 
 def simulate_group_buy_batch(
@@ -92,7 +190,7 @@ def simulate_group_buy_batch(
         raise ValueError("n_tutors must be >= 0")
     rng = random.Random(a.seed if seed is None else seed)
 
-    clinic_unit_cost = a.clinic_list_price_myr * (1.0 - a.clinic_batch_discount)
+    clinic_unit_cost = a.clinic_unit_cost_myr
     redeemed = [rng.random() >= a.no_show_rate for _ in range(n_tutors)]
     n_redeemed = int(sum(redeemed))
     n_expired = int(n_tutors - n_redeemed)
@@ -100,11 +198,19 @@ def simulate_group_buy_batch(
     collected_gross = n_tutors * a.tutor_price_myr
     refunds = n_expired * a.tutor_price_myr
     revenue = collected_gross - refunds
-    payment_fees = collected_gross * a.payment_fee_rate  # assumed non-refundable
+    if a.payment_fee_mode == "fpx_flat":
+        # published FPX flat fee, charged per paid transaction and assumed non-refundable
+        payment_fees = n_tutors * a.payment_fee_flat_myr
+    else:  # "duitnow_qr": published percentage fee, also assumed non-refundable
+        payment_fees = collected_gross * a.payment_fee_rate
     clinic_payout = n_redeemed * clinic_unit_cost
     gross_margin = revenue - clinic_payout - payment_fees
     subsidy_pool = max(gross_margin, 0.0) * a.subsidy_share_of_margin
     subsidised_vouchers = int(subsidy_pool // clinic_unit_cost) if clinic_unit_cost > 0 else 0
+    # the same pool spent on SPCA Selangor RM 50 vaccinations instead of full vouchers
+    subsidised_vaccines = (
+        int(subsidy_pool // a.vaccine_unit_cost_myr) if a.vaccine_unit_cost_myr > 0 else 0
+    )
 
     return {
         "is_simulation": True,
@@ -112,6 +218,8 @@ def simulate_group_buy_batch(
         "assumptions": a.as_dict(),
         "n_tutors": int(n_tutors),
         "clinic_unit_cost_myr": clinic_unit_cost,
+        "payment_fee_mode": a.payment_fee_mode,
+        "payment_fee_scenarios": payment_fee_scenarios(n_tutors, a),
         "tutor_saving_vs_list_myr": a.clinic_list_price_myr - a.tutor_price_myr,
         "tutor_saving_percent": (
             (a.clinic_list_price_myr - a.tutor_price_myr) / a.clinic_list_price_myr * 100.0
@@ -127,6 +235,8 @@ def simulate_group_buy_batch(
         "gross_margin_myr": gross_margin,
         "subsidy_pool_myr": subsidy_pool,
         "subsidised_vouchers_funded": subsidised_vouchers,
+        "subsidised_vaccines_equivalent": subsidised_vaccines,
+        "vaccine_unit_cost_myr": a.vaccine_unit_cost_myr,
         "margin_warning": (
             None
             if gross_margin >= 0
@@ -178,6 +288,9 @@ def monthly_unit_economics(
         "paying_tutors": paying_tutors,
         "batches_opened": batches_opened,
         "batches_closed_expected": batches_closed,
+        "clinic_unit_cost_rm": batch["clinic_unit_cost_myr"],
+        "payment_fee_mode": batch["payment_fee_mode"],
+        "payment_fee_scenarios": batch["payment_fee_scenarios"],
         "revenue_rm": batch["revenue_myr"],
         "clinic_payout_rm": batch["clinic_payout_myr"],
         "payment_fees_rm": batch["payment_fees_myr"],
@@ -192,6 +305,8 @@ def monthly_unit_economics(
         "revenue_per_1000_users_rm": batch["revenue_myr"] * scale,
         "infra_cost_per_1000_users_usd": infra_usd,
         "subsidised_vouchers_funded": batch["subsidised_vouchers_funded"],
+        "subsidised_vaccines_equivalent": batch["subsidised_vaccines_equivalent"],
+        "vaccine_unit_cost_rm": batch["vaccine_unit_cost_myr"],
         "vouchers_redeemed": batch["vouchers_redeemed"],
         "is_loss_making": bool(batch["gross_margin_myr"] < 0),
         "margin_warning": batch["margin_warning"],

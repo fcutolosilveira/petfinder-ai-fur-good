@@ -616,13 +616,17 @@ class TestBatchSimulation:
         month = batch_sim.monthly_unit_economics(1000)
         assert month["paying_tutors"] == 50
         assert month["batches_opened"] == 3  # ceil(50 / 20)
-        assert month["revenue_rm"] == pytest.approx(3690.0)
-        assert month["clinic_payout_rm"] == pytest.approx(3198.0)
-        assert month["payment_fees_rm"] == pytest.approx(22.5)
-        assert month["gross_margin_rm"] == pytest.approx(469.5)
-        assert month["subsidy_pool_rm"] == pytest.approx(234.75)
-        assert month["net_margin_rm"] == pytest.approx(234.75)
-        assert month["subsidised_vouchers_funded"] == 3
+        # RM 350 list price * (1 - 0.4857) = RM 180.005, i.e. the published SPCA
+        # Selangor low-cost vaccine + neutering price (~RM 180)
+        assert month["clinic_unit_cost_rm"] == pytest.approx(180.005)
+        assert month["revenue_rm"] == pytest.approx(9430.0)     # 41 redeemed * RM 230
+        assert month["clinic_payout_rm"] == pytest.approx(7380.205)
+        assert month["payment_fees_rm"] == pytest.approx(62.5)  # 50 * RM 1.25 FPX flat
+        assert month["gross_margin_rm"] == pytest.approx(1987.295)
+        assert month["subsidy_pool_rm"] == pytest.approx(993.6475)
+        assert month["net_margin_rm"] == pytest.approx(993.6475)
+        assert month["subsidised_vouchers_funded"] == 5
+        assert month["subsidised_vaccines_equivalent"] == 19    # RM 993.65 // RM 50
         assert month["is_loss_making"] is False
         assert month["margin_warning"] is None
         # free-tier hosting + local CPU inference: the ONLY zero in the model
@@ -642,6 +646,99 @@ class TestBatchSimulation:
         assert month["offline_top10_precision_verified"] == pytest.approx(0.572)
         assert month["offline_random_precision_verified"] == pytest.approx(0.28)
         assert month["offline_top10_lift_verified"] == pytest.approx(2.043, abs=1e-3)
+
+
+class TestPublishedPriceCalibration:
+    """Defaults must be the published Malaysian prices, not first-draft guesses."""
+
+    def test_vet_prices_are_the_published_malaysian_ones(self):
+        a = batch_sim.SimulationAssumptions()
+        assert a.clinic_list_price_myr == pytest.approx(350.0)
+        assert a.tutor_price_myr == pytest.approx(230.0)
+        # tutor saves RM 120 = 34% on the private-clinic list price
+        assert a.clinic_list_price_myr - a.tutor_price_myr == pytest.approx(120.0)
+        assert 120.0 / a.clinic_list_price_myr == pytest.approx(0.3429, abs=1e-3)
+        # off-peak discount lands the clinic cost at the published ~RM 180
+        assert a.clinic_batch_discount == pytest.approx(0.4857)
+        assert a.clinic_unit_cost_myr == pytest.approx(180.005)
+        assert a.vaccine_unit_cost_myr == pytest.approx(50.0)
+
+    def test_the_unmeasured_inputs_are_still_labelled_assumed_in_the_source(self):
+        source = (REPO_ROOT / "core" / "batch_sim.py").read_text(encoding="utf-8")
+        for line in source.splitlines():
+            if any(
+                field in line
+                for field in (
+                    "tutor_buyer_rate:",
+                    "subsidy_share_of_margin:",
+                    "batch_size_target:",
+                    "batch_close_rate:",
+                    "no_show_rate:",
+                    "fx_myr_per_usd:",
+                )
+            ):
+                assert "ASSUMED" in line, line
+
+    def test_shelter_upkeep_is_a_cost_reference_never_revenue(self):
+        a = batch_sim.SimulationAssumptions()
+        assert a.shelter_cat_monthly_myr == pytest.approx(250.0)
+        assert a.shelter_dog_monthly_myr == pytest.approx(415.0)
+        # changing the shelter reference must not move a single ringgit of the model
+        costlier = batch_sim.SimulationAssumptions(
+            shelter_cat_monthly_myr=999.0, shelter_dog_monthly_myr=9_999.0
+        )
+        base = batch_sim.monthly_unit_economics(1000)
+        other = batch_sim.monthly_unit_economics(1000, assumptions=costlier)
+        for key in ("revenue_rm", "gross_margin_rm", "subsidy_pool_rm", "net_margin_rm"):
+            assert other[key] == pytest.approx(base[key])
+        assert "NEVER counted as revenue" in (REPO_ROOT / "core" / "batch_sim.py").read_text(
+            encoding="utf-8"
+        )
+
+    def test_fpx_flat_fee_is_the_default_and_duitnow_qr_is_the_alternative(self):
+        batch = batch_sim.simulate_group_buy_batch(50)
+        assert batch["payment_fee_mode"] == "fpx_flat"
+        # 50 paid vouchers * RM 1.25 flat (Billplz Basic published price)
+        assert batch["payment_fees_myr"] == pytest.approx(62.5)
+        qr = batch_sim.SimulationAssumptions(payment_fee_mode="duitnow_qr")
+        qr_batch = batch_sim.simulate_group_buy_batch(50, assumptions=qr)
+        # 1.2% of RM 11,500 gross (HitPay published price)
+        assert qr_batch["payment_fees_myr"] == pytest.approx(138.0)
+        assert qr_batch["gross_margin_myr"] < batch["gross_margin_myr"]
+
+    def test_unknown_payment_fee_mode_raises(self):
+        with pytest.raises(ValueError, match="payment_fee_mode"):
+            batch_sim.SimulationAssumptions(payment_fee_mode="cash")
+
+    def test_fee_scenarios_compare_all_published_gateways(self):
+        scenarios = batch_sim.payment_fee_scenarios(50)
+        assert scenarios["mode_in_use"] == "fpx_flat"
+        assert scenarios["fpx_flat_myr"] == pytest.approx(62.5)
+        assert scenarios["duitnow_qr_myr"] == pytest.approx(138.0)
+        assert scenarios["tng_ewallet_mdr_myr"] == pytest.approx(57.5)  # 0.5% of RM 11,500
+        assert scenarios["cheaper_mode"] == "fpx_flat"
+        # RM 1.25 / 1.2% = RM 104.17: below that ticket, percentage pricing wins
+        assert scenarios["fpx_cheaper_above_rm"] == pytest.approx(104.1667, abs=1e-3)
+        small = batch_sim.payment_fee_scenarios(1, batch_sim.SimulationAssumptions(tutor_price_myr=50.0))
+        assert small["cheaper_mode"] == "duitnow_qr"  # RM 0.60 < RM 1.25
+
+    def test_payment_fee_notice_names_every_published_rate(self):
+        notice = batch_sim.PAYMENT_FEE_NOTICE
+        assert "FPX" in notice and "1.25" in notice
+        assert "DuitNow QR" in notice and "1.2%" in notice
+        assert "104.17" in notice
+        assert "Touch 'n Go" in notice and "0.5%" in notice
+        assert "2027-01-01" in notice and "4,000" in notice
+        assert "no gateway, QR or wallet is integrated" in notice
+
+    def test_vaccine_equivalent_tracks_the_published_vaccination_price(self):
+        batch = batch_sim.simulate_group_buy_batch(50)
+        assert batch["vaccine_unit_cost_myr"] == pytest.approx(50.0)
+        assert batch["subsidised_vaccines_equivalent"] == int(
+            batch["subsidy_pool_myr"] // 50.0
+        )
+        # a full voucher costs ~RM 180 = ~3.6 SPCA vaccinations, so more vaccines fit
+        assert batch["subsidised_vaccines_equivalent"] >= batch["subsidised_vouchers_funded"]
 
 
 class TestVoucherAllocation:

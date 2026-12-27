@@ -16,6 +16,7 @@
 |---|---|---|
 | Sem scraping | `core/`, `app.py` e `notebooks/train_model.py` só leem `data/train.csv` local; nenhuma chamada HTTP nem ao site/app real | atendido no código |
 | 100% digital | o voucher é serviço veterinário digital; `core/batch_sim.py` só simula pagamento/escrow, sem estoque nem entrega | atendido no código |
+| Preços calibrados em fontes publicadas | `SimulationAssumptions`: lista clínica RM 350 (faixa publicada Selangor/KL: gata RM 250-600, cão RM 180-800), tutor RM 230 (economia RM 120 / 34%), desconto ocioso 0.4857 → custo clínica ~RM 180 (SPCA Selangor, `spca.org.my`), vacina RM 50, abrigo RM 250/mês (gata) e RM 415/mês (cão) só como custo evitado (NÃO receita); taxas publicadas FPX Billplz Basic RM 1.25 fixo (default) vs DuitNow QR HitPay 1.2% vs TNG eWallet MDR 0.5% a partir de 01/01/2027 (isento até RM 4.000/mês). Tooltips (`help=`) em todos os controles da Aba 1 e nos principais da Aba 2 dizem se é VERIFIED (publicado) ou ASSUMED | atendido no código |
 | Licença limpa | `LICENSE` (MIT), código próprio, nenhuma dependência GPL | atendido |
 | Demo online funcional | `app.py` (2 abas: batch simulado + scorer) e `tests/test_app.py` (19 testes `AppTest`: JSON inválido, JSON não-dict, CSV ilegível, `Age`>255, `Fee`>1000, frame vazio, artefato ausente) | falta publicar o link público |
 | Manter no ar | — | não iniciado (depende do deploy) |
@@ -25,4 +26,4 @@
 | Vídeo demo ≤ 3 minutos | — | pendente |
 | Submissão final antes de 28/02/2027 | — | pendente |
 
-Verificação local: `pytest -q` (116 testes, ~15 s) e `python -m compileall app.py core notebooks tests`.
+Verificação local: `pytest -q` (133 testes, ~15 s) e `python -m compileall app.py core notebooks tests`.

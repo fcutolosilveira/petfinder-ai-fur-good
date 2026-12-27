@@ -102,6 +102,12 @@ class TestAppShell:
         assert "HEURISTIC" in warnings
         assert "NOT a model result" in warnings
 
+    def test_every_numeric_control_explains_itself(self, missing_model: AppTest):
+        controls = list(missing_model.number_input) + list(missing_model.slider)
+        assert controls, "expected the app to render numeric controls"
+        missing = [c.label for c in controls if not (c.help or "").strip()]
+        assert missing == [], f"controls without a tooltip: {missing}"
+
     def test_sidebar_separates_verified_from_assumed(self, missing_model: AppTest):
         captions = _text(missing_model.caption)
         assert "VERIFIED on the Kaggle train.csv" in captions
@@ -120,11 +126,89 @@ class TestBatchTab:
 
     def test_default_month_matches_the_reference_figures(self, missing_model: AppTest):
         metrics = {m.label: m.value for m in missing_model.metric}
-        assert metrics["Simulated revenue (RM)"] == "3,690.00"
-        assert metrics["Clinic payout (RM)"] == "3,198.00"
-        assert metrics["Gross margin (RM)"] == "469.50"
-        assert metrics["Subsidy pool (RM)"] == "234.75"
-        assert metrics["Subsidised vouchers funded"] == "3"
+        # calibrated defaults: RM 350 list price, RM 230 tutor price, ~RM 180 clinic cost
+        assert metrics["Simulated revenue (RM)"] == "9,430.00"
+        assert metrics["Clinic payout (RM)"] == "7,380.20"
+        assert metrics["Gross margin (RM)"] == "1,987.30"
+        assert metrics["Subsidy pool (RM)"] == "993.65"
+        assert metrics["Subsidised vouchers funded"] == "5"
+
+    def test_voucher_metric_also_shows_the_vaccine_equivalent(self, missing_model: AppTest):
+        metric = next(
+            m for m in missing_model.metric if m.label == "Subsidised vouchers funded"
+        )
+        # RM 993.65 subsidy pool // RM 50 SPCA Selangor vaccination = 19
+        assert metric.value == "5"
+        assert "19 vaccines" in metric.delta
+        assert "50" in (metric.help or "")
+
+    def test_every_batch_control_states_verified_or_assumed(self, missing_model: AppTest):
+        expected = [
+            "Active users / month (MAU)",
+            "Tutor price per voucher (RM)",
+            "Clinic walk-in list price (RM)",
+            "Off-peak batch discount",
+            "No-show rate of paid vouchers",
+            "Share of gross margin redirected to micro-rescuers",
+            "Tutors needed to close one batch",
+            "Voucher budget for this batch (simulated)",
+        ]
+        widgets = list(missing_model.number_input) + list(missing_model.slider)
+        for label in expected:
+            widget = _widget(widgets, label)
+            help_text = widget.help or ""
+            assert "ASSUMED" in help_text or "VERIFIED" in help_text, label
+            assert len(help_text) > 40, label
+        # the published price controls must say VERIFIED, the guesses must say ASSUMED
+        assert "VERIFIED" in _widget(widgets, "Clinic walk-in list price (RM)").help
+        assert "ASSUMED" in _widget(widgets, "No-show rate of paid vouchers").help
+
+    def test_guardrail_controls_also_explain_their_assumed_threshold(
+        self, missing_model: AppTest
+    ):
+        for label in (
+            "Account age (days)",
+            "Active listings",
+            "Subsidised vouchers this month",
+            "Accounts on the same device",
+            "Completed handovers",
+        ):
+            help_text = _widget(missing_model.number_input, label).help or ""
+            assert "ASSUMED" in help_text, label
+        for label in ("Phone verified", "Flagged for previous abuse"):
+            assert "ASSUMED" in (_widget(missing_model.checkbox, label).help or ""), label
+
+    def test_batch_discount_slider_shows_the_exact_default(self, missing_model: AppTest):
+        discount = _widget(missing_model.slider, "Off-peak batch discount")
+        assert discount.value == pytest.approx(0.4857)  # ~RM 180 clinic cost
+        assert discount.format == "%.4f"  # not the %0.2f default that would show 0.49
+
+    def test_gateway_fees_compare_fpx_with_duitnow_qr_and_tng(self, missing_model: AppTest):
+        captions = _text(missing_model.caption)
+        assert "FPX flat RM 62.50" in captions
+        assert "DuitNow QR 1.2% RM 138.00" in captions
+        assert "Touch 'n Go eWallet 0.5% RM 57.50" in captions
+        assert "2027-01-01" in captions and "4,000" in captions
+        assert "no gateway, QR or wallet is integrated" in captions
+
+    def test_shelter_upkeep_is_shown_as_a_cost_reference_not_revenue(
+        self, missing_model: AppTest
+    ):
+        captions = _text(missing_model.caption)
+        assert "NOT revenue" in captions
+        assert "250/month to keep a cat" in captions
+        assert "415/month to keep a dog" in captions
+
+    def test_assumptions_table_shows_the_basis_of_each_value(self, missing_model: AppTest):
+        table = next(
+            df.value for df in missing_model.dataframe if "basis" in list(df.value.columns)
+        )
+        basis = dict(zip(table["parameter"], table["basis"]))
+        assert basis["vaccine_unit_cost_myr"].startswith("VERIFIED")
+        assert basis["payment_fee_flat_myr"].startswith("VERIFIED")
+        assert "NOT revenue" in basis["shelter_dog_monthly_myr"]
+        assert basis["no_show_rate"] == "ASSUMED"
+        assert basis["tutor_buyer_rate"] == "ASSUMED"
 
     def test_tutor_price_below_clinic_cost_warns_on_screen(self, missing_model: AppTest):
         _widget(missing_model.number_input, "Tutor price per voucher (RM)").set_value(60.0).run()
@@ -182,6 +266,18 @@ class TestScorerTab:
         assert not missing_model.exception
         assert "rejected by `validate_record()`" in _text(missing_model.error)
         assert "Stall risk (>100 days)" not in {m.label for m in missing_model.metric}
+
+    def test_main_scorer_inputs_have_tooltips(self, missing_model: AppTest):
+        for label in (
+            "Age (months; 0 = newborn)",
+            "Adoption fee (RM)",
+            "Litter size (Quantity)",
+            "Photos",
+            "Videos",
+        ):
+            help_text = _widget(missing_model.number_input, label).help or ""
+            assert len(help_text) > 20, label
+            assert "VERIFIED" in help_text, label  # real Kaggle input column
 
     def test_raw_json_record_is_scored_when_valid(self, missing_model: AppTest):
         payload = json.dumps({"Type": "Cat", "Age": 60, "Fee": 3000, "PhotoAmt": 0,
