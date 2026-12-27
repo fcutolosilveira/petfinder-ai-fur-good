@@ -1,0 +1,35 @@
+# Datasets (Kaggle data is NOT redistributed in this repository)
+data/
+
+# Model artifacts: the shipped model IS versioned so the Streamlit deployment loads the
+# real LightGBM model instead of the heuristic fallback (artifacts/model.joblib is ~0.5 MB,
+# artifacts/metrics.json ~31 KB).  Only the regenerable smoke-run outputs (synthetic data)
+# are ignored, so they can never be mistaken for a real result.
+artifacts/smoke_*
+
+# Local environment / secrets
+.env
+.env.*
+.venv/
+venv/
+.streamlit/secrets.toml
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Tooling
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Temporary / scratch files
+*.tmp
+*.bak
+*.swp
+*~
+

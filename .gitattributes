@@ -1,0 +1,10 @@
+# Normalise line endings in the repository (the working tree on Windows is CRLF).
+* text=auto
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+# Shipped binaries must never be touched by text normalisation.
+*.joblib binary
+# UTF-16 log written by PowerShell: binary-safe, never "normalised".
+artifacts/train_log.txt binary

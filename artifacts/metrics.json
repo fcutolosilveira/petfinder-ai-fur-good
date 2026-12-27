@@ -1,0 +1,990 @@
+{
+  "trained_at": "2026-12-27T21:28:16+00:00",
+  "smoke": false,
+  "best_variant": "lgbm_tabular",
+  "selected_protocol": "cold_start",
+  "artifact": "artifacts/model.joblib",
+  "protocols": {
+    "cold_start": "PRIMARY. GroupKFold grouped by RescuerID: no rescuer is shared between train and validation, so every scored listing comes from an unseen rescuer and rescuer history is constant (cold-start value 1) at validation. No rescuer_total_posts variant is trained here. This is what a brand-new rescuer looks like in production.",
+    "warm_history": "SECONDARY / OPTIMISTIC. StratifiedKFold on rows: the same rescuer can appear in train and validation, so rescuer_total_posts is informative. Useful only to quantify the value of rescuer history; it overstates production performance because most rescuers are new."
+  },
+  "variants": {
+    "cold_start": {
+      "logreg_numeric": {
+        "auc": 0.710375991496246,
+        "pr_auc": 0.46702004936813424,
+        "brier": 0.1802181775025022,
+        "precision_top05": 0.5746666666666667,
+        "lift_top05": 2.052889524263363,
+        "precision_top10": 0.5490326884589727,
+        "lift_top10": 1.9613169163844122,
+        "precision_top20": 0.4944981660553518,
+        "lift_top20": 1.766502502660922,
+        "positive_rate": 0.2799306342960048
+      },
+      "text_only": {
+        "auc": 0.6294101615305415,
+        "pr_auc": 0.37011289644921264,
+        "brier": 0.19496513264156898,
+        "precision_top05": 0.43733333333333335,
+        "lift_top05": 1.5622917957271067,
+        "precision_top10": 0.4136090727151434,
+        "lift_top10": 1.4775412978837612,
+        "precision_top20": 0.39646548849616536,
+        "lift_top20": 1.416299039557543,
+        "positive_rate": 0.2799306342960048
+      },
+      "lgbm_tabular": {
+        "auc": 0.7135240260095095,
+        "pr_auc": 0.47607700184509166,
+        "brier": 0.18059595783291268,
+        "precision_top05": 0.608,
+        "lift_top05": 2.171966642840124,
+        "precision_top10": 0.571714476317545,
+        "lift_top10": 2.042343374655457,
+        "precision_top20": 0.5131710570190063,
+        "lift_top20": 1.8332079242044228,
+        "positive_rate": 0.2799306342960048
+      },
+      "lgbm_text": {
+        "auc": 0.7065279033180866,
+        "pr_auc": 0.4662263801077,
+        "brier": 0.1842514974129221,
+        "precision_top05": 0.6,
+        "lift_top05": 2.143388134381701,
+        "precision_top10": 0.5537024683122082,
+        "lift_top10": 1.977998834263745,
+        "precision_top20": 0.49716572190730246,
+        "lift_top20": 1.7760318485957078,
+        "positive_rate": 0.2799306342960048
+      }
+    },
+    "warm_history": {
+      "logreg_numeric": {
+        "auc": 0.7170111297056428,
+        "pr_auc": 0.4753022021000993,
+        "brier": 0.17865346069147833,
+        "precision_top05": 0.5933333333333334,
+        "lift_top05": 2.119572710666349,
+        "precision_top10": 0.5637091394262842,
+        "lift_top10": 2.0137458011480294,
+        "precision_top20": 0.5088362787595865,
+        "lift_top20": 1.8177227370603957,
+        "positive_rate": 0.2799306342960048
+      },
+      "text_only": {
+        "auc": 0.7254590692393683,
+        "pr_auc": 0.5127856371660531,
+        "brier": 0.17542780525320306,
+        "precision_top05": 0.6986666666666667,
+        "lift_top05": 2.4958564053689143,
+        "precision_top10": 0.5983989326217478,
+        "lift_top10": 2.1376686196802157,
+        "precision_top20": 0.5291763921307102,
+        "lift_top20": 1.8903839998131375,
+        "positive_rate": 0.2799306342960048
+      },
+      "lgbm_tabular": {
+        "auc": 0.754362170777253,
+        "pr_auc": 0.5449588683686225,
+        "brier": 0.1683774747391196,
+        "precision_top05": 0.7293333333333333,
+        "lift_top05": 2.6054073544595346,
+        "precision_top10": 0.6350900600400267,
+        "lift_top10": 2.268740831589259,
+        "precision_top20": 0.5665221740580193,
+        "lift_top20": 2.023794842900139,
+        "positive_rate": 0.2799306342960048
+      },
+      "lgbm_text": {
+        "auc": 0.7842902594639002,
+        "pr_auc": 0.5895048686836959,
+        "brier": 0.15973930545166948,
+        "precision_top05": 0.7773333333333333,
+        "lift_top05": 2.776878405210071,
+        "precision_top10": 0.6924616410940627,
+        "lift_top10": 2.4736901083924905,
+        "precision_top20": 0.6075358452817606,
+        "lift_top20": 2.1703085366474713,
+        "positive_rate": 0.2799306342960048
+      },
+      "lgbm_text_rescuer": {
+        "auc": 0.8085157798540444,
+        "pr_auc": 0.6108828129545827,
+        "brier": 0.15304592418235435,
+        "precision_top05": 0.768,
+        "lift_top05": 2.743536812008578,
+        "precision_top10": 0.7118078719146097,
+        "lift_top10": 2.5428009110354406,
+        "precision_top20": 0.6342114038012671,
+        "lift_top20": 2.2656019959953295,
+        "positive_rate": 0.2799306342960048
+      }
+    }
+  },
+  "fold_aucs": {
+    "cold_start": {
+      "logreg_numeric": [
+        0.7398042587520965,
+        0.687879159446975,
+        0.7086935672109174,
+        0.7237178337859598,
+        0.6979084624135818
+      ],
+      "text_only": [
+        0.613052777954695,
+        0.6417546262980369,
+        0.6368391860505425,
+        0.6441534435026582,
+        0.6255182940415043
+      ],
+      "lgbm_tabular": [
+        0.7361066881798046,
+        0.6930215565588302,
+        0.7201352538103326,
+        0.7174182021690553,
+        0.7025025756992507
+      ],
+      "lgbm_text": [
+        0.7070916690845357,
+        0.6989609674319875,
+        0.7139220138431495,
+        0.7259498423874845,
+        0.6959660174132839
+      ]
+    },
+    "warm_history": {
+      "logreg_numeric": [
+        0.7175153401315499,
+        0.7056212642537331,
+        0.713313041752134,
+        0.7220024721196467,
+        0.7274176176340854
+      ],
+      "text_only": [
+        0.7168796627378272,
+        0.7240496592337722,
+        0.7151745737665145,
+        0.7280121850435105,
+        0.7437431027144182
+      ],
+      "lgbm_tabular": [
+        0.7507995629717918,
+        0.7436249696729085,
+        0.7531330642493217,
+        0.7616552050043033,
+        0.7641107628846401
+      ],
+      "lgbm_text": [
+        0.7793675230653776,
+        0.778828657447231,
+        0.7698840953704316,
+        0.7900227503462789,
+        0.8027631650860302
+      ],
+      "lgbm_text_rescuer": [
+        0.805972167041893,
+        0.7990700610953043,
+        0.8068357264165508,
+        0.8146467844502682,
+        0.816148936651796
+      ]
+    }
+  },
+  "calibration": {
+    "protocol": "cold_start",
+    "method": "isotonic",
+    "fit": "cross-fitted on the OOF scores for the reported table (each fold's calibrator fitted on the other folds); the exported calibrator is refitted on the full OOF vector of the primary model",
+    "brier_before": 0.18059595783291268,
+    "brier_after": 0.17906440805872426,
+    "calibrated_metrics": {
+      "auc": 0.7101134934416977,
+      "pr_auc": 0.4676634582202921,
+      "brier": 0.17906440805872426,
+      "precision_top05": 0.5933333333333334,
+      "lift_top05": 2.119572710666349,
+      "precision_top10": 0.5697131420947298,
+      "lift_top10": 2.0351939812786,
+      "precision_top20": 0.5091697232410803,
+      "lift_top20": 1.818913905302244,
+      "positive_rate": 0.2799306342960048
+    }
+  },
+  "reliability": {
+    "uncalibrated": [
+      {
+        "bin": "0.0-0.1",
+        "n": 3000,
+        "mean_predicted": 0.06206034191983441,
+        "observed_stalled": 0.09133333333333334
+      },
+      {
+        "bin": "0.1-0.2",
+        "n": 3525,
+        "mean_predicted": 0.1466087164805943,
+        "observed_stalled": 0.18184397163120566
+      },
+      {
+        "bin": "0.2-0.3",
+        "n": 2561,
+        "mean_predicted": 0.24813748959675683,
+        "observed_stalled": 0.2768449824287388
+      },
+      {
+        "bin": "0.3-0.4",
+        "n": 2079,
+        "mean_predicted": 0.3476715386508081,
+        "observed_stalled": 0.3386243386243386
+      },
+      {
+        "bin": "0.4-0.5",
+        "n": 1571,
+        "mean_predicted": 0.4474665228313494,
+        "observed_stalled": 0.42202418841502226
+      },
+      {
+        "bin": "0.5-0.6",
+        "n": 1110,
+        "mean_predicted": 0.5463860113733567,
+        "observed_stalled": 0.49099099099099097
+      },
+      {
+        "bin": "0.6-0.7",
+        "n": 679,
+        "mean_predicted": 0.645105613263653,
+        "observed_stalled": 0.5316642120765832
+      },
+      {
+        "bin": "0.7-0.8",
+        "n": 351,
+        "mean_predicted": 0.7420446370450136,
+        "observed_stalled": 0.6467236467236467
+      },
+      {
+        "bin": "0.8-0.9",
+        "n": 102,
+        "mean_predicted": 0.8401861683209175,
+        "observed_stalled": 0.6078431372549019
+      },
+      {
+        "bin": "0.9-1.0",
+        "n": 15,
+        "mean_predicted": 0.9239225135281063,
+        "observed_stalled": 0.7333333333333333
+      }
+    ],
+    "calibrated": [
+      {
+        "bin": "0.0-0.1",
+        "n": 1976,
+        "mean_predicted": 0.07328310133000343,
+        "observed_stalled": 0.08046558704453441
+      },
+      {
+        "bin": "0.1-0.2",
+        "n": 3315,
+        "mean_predicted": 0.15155315983017612,
+        "observed_stalled": 0.151131221719457
+      },
+      {
+        "bin": "0.2-0.3",
+        "n": 3053,
+        "mean_predicted": 0.239523834655877,
+        "observed_stalled": 0.24369472649852603
+      },
+      {
+        "bin": "0.3-0.4",
+        "n": 3313,
+        "mean_predicted": 0.3425946338899388,
+        "observed_stalled": 0.3416842740718382
+      },
+      {
+        "bin": "0.4-0.5",
+        "n": 1819,
+        "mean_predicted": 0.44657193534303563,
+        "observed_stalled": 0.43870258383727323
+      },
+      {
+        "bin": "0.5-0.6",
+        "n": 994,
+        "mean_predicted": 0.5370435675077634,
+        "observed_stalled": 0.5412474849094567
+      },
+      {
+        "bin": "0.6-0.7",
+        "n": 492,
+        "mean_predicted": 0.6373697342297018,
+        "observed_stalled": 0.6158536585365854
+      },
+      {
+        "bin": "0.7-0.8",
+        "n": 23,
+        "mean_predicted": 0.7144487793707881,
+        "observed_stalled": 0.6086956521739131
+      },
+      {
+        "bin": "0.9-1.0",
+        "n": 8,
+        "mean_predicted": 0.9965224485325068,
+        "observed_stalled": 1.0
+      }
+    ]
+  },
+  "error_analysis": {
+    "cold_start": {
+      "by_species": {
+        "Dog": {
+          "n": 8132,
+          "observed_stalled_rate": 0.29685194294146583,
+          "mean_predicted": 0.2944700920351742,
+          "auc": 0.7077743346278109,
+          "precision_top10": 0.5596555965559655
+        },
+        "Cat": {
+          "n": 6861,
+          "observed_stalled_rate": 0.25987465384054803,
+          "mean_predicted": 0.2585826830649813,
+          "auc": 0.7178761185296254,
+          "precision_top10": 0.5553935860058309
+        }
+      },
+      "by_region": {
+        "Klang Valley": {
+          "n": 12559,
+          "observed_stalled_rate": 0.26626323751891073,
+          "mean_predicted": 0.2649781169063505,
+          "auc": 0.7122429333025257,
+          "precision_top10": 0.5461783439490446
+        },
+        "Other/unknown": {
+          "n": 2434,
+          "observed_stalled_rate": 0.3504519309778143,
+          "mean_predicted": 0.34548332239606316,
+          "auc": 0.7021647746948115,
+          "precision_top10": 0.6378600823045267
+        }
+      },
+      "by_age_band": {
+        "0-2 months": {
+          "n": 5986,
+          "observed_stalled_rate": 0.1667223521550284,
+          "mean_predicted": 0.16996457409580318,
+          "auc": 0.6928571457268988,
+          "precision_top10": 0.3973288814691152
+        },
+        "3-11 months": {
+          "n": 5258,
+          "observed_stalled_rate": 0.3164701407379232,
+          "mean_predicted": 0.3144016575369443,
+          "auc": 0.6650770615288302,
+          "precision_top10": 0.5855513307984791
+        },
+        "12-35 months": {
+          "n": 2374,
+          "observed_stalled_rate": 0.43218197135636055,
+          "mean_predicted": 0.4232710801510226,
+          "auc": 0.6246724625609523,
+          "precision_top10": 0.6160337552742616
+        },
+        "36-71 months": {
+          "n": 1007,
+          "observed_stalled_rate": 0.381330685203575,
+          "mean_predicted": 0.3702981829678305,
+          "auc": 0.6921273073836276,
+          "precision_top10": 0.6039603960396039
+        },
+        "72+ months": {
+          "n": 368,
+          "observed_stalled_rate": 0.33967391304347827,
+          "mean_predicted": 0.32744268082882966,
+          "auc": 0.6246913580246913,
+          "precision_top10": 0.4864864864864865
+        },
+        "unknown": {
+          "n": 0
+        }
+      },
+      "by_sterilized": {
+        "1 - Yes": {
+          "n": 3101,
+          "observed_stalled_rate": 0.4163173169945179,
+          "mean_predicted": 0.4118827622564649,
+          "auc": 0.6174093062468171,
+          "precision_top10": 0.5935483870967742
+        },
+        "2 - No": {
+          "n": 10077,
+          "observed_stalled_rate": 0.21395256524759354,
+          "mean_predicted": 0.21699105641485905,
+          "auc": 0.6999944547489951,
+          "precision_top10": 0.48908730158730157
+        },
+        "3 - Not sure": {
+          "n": 1815,
+          "observed_stalled_rate": 0.4132231404958678,
+          "mean_predicted": 0.38837424555870026,
+          "auc": 0.6727599374021909,
+          "precision_top10": 0.6923076923076923
+        },
+        "unknown": {
+          "n": 0
+        }
+      },
+      "by_rescuer_history": {
+        "known_posts_le_1": {
+          "n": 14993,
+          "observed_stalled_rate": 0.2799306342960048,
+          "mean_predicted": 0.27804752730866894,
+          "auc": 0.7135240260095095,
+          "precision_top10": 0.571714476317545
+        },
+        "known_posts_ge_2": {
+          "n": 0
+        },
+        "unseen_in_fold_train": {
+          "n": 14993,
+          "observed_stalled_rate": 0.2799306342960048,
+          "mean_predicted": 0.27804752730866894,
+          "auc": 0.7135240260095095,
+          "precision_top10": 0.571714476317545
+        }
+      }
+    },
+    "warm_history": {
+      "by_species": {
+        "Dog": {
+          "n": 8132,
+          "observed_stalled_rate": 0.29685194294146583,
+          "mean_predicted": 0.2942912617059444,
+          "auc": 0.7594138323345831,
+          "precision_top10": 0.6617466174661747
+        },
+        "Cat": {
+          "n": 6861,
+          "observed_stalled_rate": 0.25987465384054803,
+          "mean_predicted": 0.25751975981752634,
+          "auc": 0.7449967826638041,
+          "precision_top10": 0.6049562682215743
+        }
+      },
+      "by_region": {
+        "Klang Valley": {
+          "n": 12559,
+          "observed_stalled_rate": 0.26626323751891073,
+          "mean_predicted": 0.2641777594354312,
+          "auc": 0.7504028400491191,
+          "precision_top10": 0.6114649681528662
+        },
+        "Other/unknown": {
+          "n": 2434,
+          "observed_stalled_rate": 0.3504519309778143,
+          "mean_predicted": 0.3460193638254756,
+          "auc": 0.7584126567466982,
+          "precision_top10": 0.7489711934156379
+        }
+      },
+      "by_age_band": {
+        "0-2 months": {
+          "n": 5986,
+          "observed_stalled_rate": 0.1667223521550284,
+          "mean_predicted": 0.16555419239908276,
+          "auc": 0.7565691728284155,
+          "precision_top10": 0.5008347245409015
+        },
+        "3-11 months": {
+          "n": 5258,
+          "observed_stalled_rate": 0.3164701407379232,
+          "mean_predicted": 0.3125376896184635,
+          "auc": 0.7108709494456573,
+          "precision_top10": 0.6520912547528517
+        },
+        "12-35 months": {
+          "n": 2374,
+          "observed_stalled_rate": 0.43218197135636055,
+          "mean_predicted": 0.4344032033995434,
+          "auc": 0.6775469831849653,
+          "precision_top10": 0.7426160337552743
+        },
+        "36-71 months": {
+          "n": 1007,
+          "observed_stalled_rate": 0.381330685203575,
+          "mean_predicted": 0.37342343018032265,
+          "auc": 0.7131362025147138,
+          "precision_top10": 0.6633663366336634
+        },
+        "72+ months": {
+          "n": 368,
+          "observed_stalled_rate": 0.33967391304347827,
+          "mean_predicted": 0.3216805584888493,
+          "auc": 0.648,
+          "precision_top10": 0.5405405405405406
+        },
+        "unknown": {
+          "n": 0
+        }
+      },
+      "by_sterilized": {
+        "1 - Yes": {
+          "n": 3101,
+          "observed_stalled_rate": 0.4163173169945179,
+          "mean_predicted": 0.4131331377518319,
+          "auc": 0.6702320784350646,
+          "precision_top10": 0.6903225806451613
+        },
+        "2 - No": {
+          "n": 10077,
+          "observed_stalled_rate": 0.21395256524759354,
+          "mean_predicted": 0.21181610993923758,
+          "auc": 0.7458352939826238,
+          "precision_top10": 0.5535714285714286
+        },
+        "3 - Not sure": {
+          "n": 1815,
+          "observed_stalled_rate": 0.4132231404958678,
+          "mean_predicted": 0.41015030979320116,
+          "auc": 0.7252507042253522,
+          "precision_top10": 0.7912087912087912
+        },
+        "unknown": {
+          "n": 0
+        }
+      },
+      "by_rescuer_history": {
+        "known_posts_le_1": {
+          "n": 5813,
+          "observed_stalled_rate": 0.3991054532943403,
+          "mean_predicted": 0.32544893977537365,
+          "auc": 0.6759864556699606,
+          "precision_top10": 0.6385542168674698
+        },
+        "known_posts_ge_2": {
+          "n": 9180,
+          "observed_stalled_rate": 0.20446623093681918,
+          "mean_predicted": 0.24707896790703063,
+          "auc": 0.7935080211305576,
+          "precision_top10": 0.616557734204793
+        },
+        "unseen_in_fold_train": {
+          "n": 4180,
+          "observed_stalled_rate": 0.42751196172248807,
+          "mean_predicted": 0.3338700100634135,
+          "auc": 0.6591066884830803,
+          "precision_top10": 0.65311004784689
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "row_index": 14984,
+      "pet_id": "f5dc70d35",
+      "true_adoption_speed": 4,
+      "true_stalled": true,
+      "listing": {
+        "PetID": "f5dc70d35",
+        "Type": 1,
+        "Age": 60,
+        "Gender": 2,
+        "MaturitySize": 2,
+        "FurLength": 2,
+        "Vaccinated": 3,
+        "Dewormed": 3,
+        "Sterilized": 3,
+        "Health": 1,
+        "Quantity": 1,
+        "Fee": 0,
+        "State": 41324,
+        "VideoAmt": 0,
+        "PhotoAmt": 1.0,
+        "Name": null,
+        "Description": "abandoned,but healthy",
+        "RescuerID": "c8ea0bc42e630c72747986c4c0ce36aa"
+      },
+      "risk_probability": 0.9532669070015933,
+      "risk_probability_calibrated": 1.0,
+      "priority_key": "P1",
+      "priority_label": "P1 - Priority 1",
+      "model_source": "trained_artifact",
+      "factor_source": "lightgbm_pred_contrib",
+      "top_factors": {
+        "method": "lightgbm_pred_contrib (SHAP values, native LightGBM)",
+        "scale": "log-odds (raw margin, before isotonic calibration)",
+        "bias": -1.2278352053454937,
+        "predicted_margin": 3.015442391516111,
+        "positive": [
+          {
+            "feature": "state_code",
+            "label": "State code",
+            "value": 41324.0,
+            "contribution": 1.0923184024755876,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "sterilized_is_no",
+            "label": "Not sterilised (code 2)",
+            "value": 0.0,
+            "contribution": 0.7115151223723967,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "desc_len",
+            "label": "Description length (chars)",
+            "value": 21.0,
+            "contribution": 0.4761499831385236,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "is_klang_valley",
+            "label": "In Klang Valley (Selangor / KL)",
+            "value": 0.0,
+            "contribution": 0.42036318514078724,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "desc_words",
+            "label": "Description word count",
+            "value": 2.0,
+            "contribution": 0.2625373144145244,
+            "direction": "increases_risk"
+          }
+        ],
+        "negative": [
+          {
+            "feature": "quantity",
+            "label": "Litter size (Quantity)",
+            "value": 1.0,
+            "contribution": -0.05557423380295439,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "n_colors",
+            "label": "Number of colours listed",
+            "value": 2.0,
+            "contribution": -0.05541031000255563,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "medical_uncertain",
+            "label": "Medical status unconfirmed (code 3 or missing)",
+            "value": 1.0,
+            "contribution": -0.025865891102025505,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "quantity_log1p",
+            "label": "Litter size (log1p)",
+            "value": 0.6931471824645996,
+            "contribution": -0.011432086743524071,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "age_band",
+            "label": "Age band (0<3m .. 4=6y+)",
+            "value": 3.0,
+            "contribution": -0.0037851172258151684,
+            "direction": "decreases_risk"
+          }
+        ]
+      },
+      "top_reasons": [
+        "State code = 41324 (+1.092 log-odds)",
+        "Not sterilised (code 2) = 0 (+0.712 log-odds)",
+        "Description length (chars) = 21 (+0.476 log-odds)",
+        "In Klang Valley (Selangor / KL) = 0 (+0.420 log-odds)",
+        "Description word count = 2 (+0.263 log-odds)",
+        "Litter size (Quantity) = 1 (-0.056 log-odds)",
+        "Number of colours listed = 2 (-0.055 log-odds)",
+        "Medical status unconfirmed (code 3 or missing) = 1 (-0.026 log-odds)",
+        "Litter size (log1p) = 0.693147 (-0.011 log-odds)",
+        "Age band (0<3m .. 4=6y+) = 3 (-0.004 log-odds)"
+      ]
+    },
+    {
+      "row_index": 5522,
+      "pet_id": "eda8eecc6",
+      "true_adoption_speed": 3,
+      "true_stalled": false,
+      "listing": {
+        "PetID": "eda8eecc6",
+        "Type": 1,
+        "Age": 12,
+        "Gender": 1,
+        "MaturitySize": 2,
+        "FurLength": 1,
+        "Vaccinated": 3,
+        "Dewormed": 3,
+        "Sterilized": 1,
+        "Health": 1,
+        "Quantity": 2,
+        "Fee": 0,
+        "State": 41326,
+        "VideoAmt": 0,
+        "PhotoAmt": 20.0,
+        "Name": "TimTams: Playful Pets+ Great Guards",
+        "Description": "Thank God for sending a lovely family that fits the descrption of our ideal fosterer, and would do what i listed below for the dogs! Timtams are now part of a loving family of parents +3kids+a maid and loving the wonderful corner house with...",
+        "RescuerID": "07184fe71e0dc6ad58406e228719fd21"
+      },
+      "risk_probability": 0.22337299891717993,
+      "risk_probability_calibrated": 0.2462406015037594,
+      "priority_key": "P3",
+      "priority_label": "P3 - Standard",
+      "model_source": "trained_artifact",
+      "factor_source": "lightgbm_pred_contrib",
+      "top_factors": {
+        "method": "lightgbm_pred_contrib (SHAP values, native LightGBM)",
+        "scale": "log-odds (raw margin, before isotonic calibration)",
+        "bias": -1.2278352053454937,
+        "predicted_margin": -1.246117169981775,
+        "positive": [
+          {
+            "feature": "desc_words",
+            "label": "Description word count",
+            "value": 331.0,
+            "contribution": 0.6436099778223966,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "sterilized_is_no",
+            "label": "Not sterilised (code 2)",
+            "value": 0.0,
+            "contribution": 0.49720306646081686,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "age_months",
+            "label": "Age in months",
+            "value": 12.0,
+            "contribution": 0.46846446476493786,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "quantity",
+            "label": "Litter size (Quantity)",
+            "value": 2.0,
+            "contribution": 0.17574606573227208,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "sterilized_code",
+            "label": "Sterilized (1 yes / 2 no / 3 not sure)",
+            "value": 1.0,
+            "contribution": 0.15088876838018164,
+            "direction": "increases_risk"
+          }
+        ],
+        "negative": [
+          {
+            "feature": "desc_len",
+            "label": "Description length (chars)",
+            "value": 1876.0,
+            "contribution": -0.7406517904586535,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "photo_amt",
+            "label": "Number of photos",
+            "value": 20.0,
+            "contribution": -0.6894392501276542,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "dewormed_code",
+            "label": "Dewormed (1 yes / 2 no / 3 not sure)",
+            "value": 3.0,
+            "contribution": -0.20245022441907118,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "photo_log1p",
+            "label": "Photos (log1p)",
+            "value": 3.044522523880005,
+            "contribution": -0.16247764797999517,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "vaccinated_code",
+            "label": "Vaccinated (1 yes / 2 no / 3 not sure)",
+            "value": 3.0,
+            "contribution": -0.15108624804562962,
+            "direction": "decreases_risk"
+          }
+        ]
+      },
+      "top_reasons": [
+        "Description word count = 331 (+0.644 log-odds)",
+        "Not sterilised (code 2) = 0 (+0.497 log-odds)",
+        "Age in months = 12 (+0.468 log-odds)",
+        "Litter size (Quantity) = 2 (+0.176 log-odds)",
+        "Sterilized (1 yes / 2 no / 3 not sure) = 1 (+0.151 log-odds)",
+        "Description length (chars) = 1876 (-0.741 log-odds)",
+        "Number of photos = 20 (-0.689 log-odds)",
+        "Dewormed (1 yes / 2 no / 3 not sure) = 3 (-0.202 log-odds)",
+        "Photos (log1p) = 3.04452 (-0.162 log-odds)",
+        "Vaccinated (1 yes / 2 no / 3 not sure) = 3 (-0.151 log-odds)"
+      ]
+    },
+    {
+      "row_index": 289,
+      "pet_id": "f34d62be0",
+      "true_adoption_speed": 2,
+      "true_stalled": false,
+      "listing": {
+        "PetID": "f34d62be0",
+        "Type": 2,
+        "Age": 1,
+        "Gender": 2,
+        "MaturitySize": 2,
+        "FurLength": 3,
+        "Vaccinated": 2,
+        "Dewormed": 1,
+        "Sterilized": 2,
+        "Health": 1,
+        "Quantity": 1,
+        "Fee": 0,
+        "State": 41326,
+        "VideoAmt": 2,
+        "PhotoAmt": 10.0,
+        "Name": "Kairi \u00e3\u0082\u00ab\u00e3\u0082\u00a4 Neko",
+        "Description": "Introducing pretty little Kairi! \u2665 Female kitten, 5 weeks old, long-haired calico girl with gorgeous green eyes. \u2665 Rescued in Seri Kembangan (/), checked at the vet and given a clean bill of health. \u2665 Very calm mannered girl. Gentle and cur...",
+        "RescuerID": "e62135526c27156b8479420aad166317"
+      },
+      "risk_probability": 0.005021433790207219,
+      "risk_probability_calibrated": 0.0,
+      "priority_key": "P3",
+      "priority_label": "P3 - Standard",
+      "model_source": "trained_artifact",
+      "factor_source": "lightgbm_pred_contrib",
+      "top_factors": {
+        "method": "lightgbm_pred_contrib (SHAP values, native LightGBM)",
+        "scale": "log-odds (raw margin, before isotonic calibration)",
+        "bias": -1.2278352053454937,
+        "predicted_margin": -5.289005686926487,
+        "positive": [
+          {
+            "feature": "desc_words",
+            "label": "Description word count",
+            "value": 171.0,
+            "contribution": 0.2840211585474976,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "gender_code",
+            "label": "Gender code",
+            "value": 2.0,
+            "contribution": 0.046761431737118664,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "medical_uncertain",
+            "label": "Medical status unconfirmed (code 3 or missing)",
+            "value": 0.0,
+            "contribution": 0.002001078097000476,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "age_is_zero",
+            "label": "Newborn (age 0)",
+            "value": 0.0,
+            "contribution": 0.0003318116870149728,
+            "direction": "increases_risk"
+          },
+          {
+            "feature": "fee_is_free",
+            "label": "Adoption fee is RM 0",
+            "value": 1.0,
+            "contribution": 0.00013924721662747985,
+            "direction": "increases_risk"
+          }
+        ],
+        "negative": [
+          {
+            "feature": "desc_len",
+            "label": "Description length (chars)",
+            "value": 986.0,
+            "contribution": -0.9350150627871494,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "age_months",
+            "label": "Age in months",
+            "value": 1.0,
+            "contribution": -0.7834325797739778,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "photo_amt",
+            "label": "Number of photos",
+            "value": 10.0,
+            "contribution": -0.6579127603014108,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "furlength_code",
+            "label": "Fur length code",
+            "value": 3.0,
+            "contribution": -0.4962422964068707,
+            "direction": "decreases_risk"
+          },
+          {
+            "feature": "video_amt",
+            "label": "Number of videos",
+            "value": 2.0,
+            "contribution": -0.21387553160257727,
+            "direction": "decreases_risk"
+          }
+        ]
+      },
+      "top_reasons": [
+        "Description word count = 171 (+0.284 log-odds)",
+        "Gender code = 2 (+0.047 log-odds)",
+        "Medical status unconfirmed (code 3 or missing) = 0 (+0.002 log-odds)",
+        "Newborn (age 0) = 0 (+0.000 log-odds)",
+        "Adoption fee is RM 0 = 1 (+0.000 log-odds)",
+        "Description length (chars) = 986 (-0.935 log-odds)",
+        "Age in months = 1 (-0.783 log-odds)",
+        "Number of photos = 10 (-0.658 log-odds)",
+        "Fur length code = 3 (-0.496 log-odds)",
+        "Number of videos = 2 (-0.214 log-odds)"
+      ]
+    }
+  ],
+  "data": {
+    "rows": 14993,
+    "rescuers": 5595,
+    "positive_rate": 0.2799306342960048,
+    "source": "data\\train.csv",
+    "is_synthetic_smoke": false
+  },
+  "brief_reference": {
+    "logreg_numeric": {
+      "auc": 0.6237,
+      "pr_auc": 0.3744,
+      "brier": 0.1947,
+      "precision_top10": 0.424
+    },
+    "text_only": {
+      "auc": 0.6284,
+      "pr_auc": 0.3715,
+      "brier": 0.1948,
+      "precision_top10": 0.416
+    },
+    "lgbm_tabular": {
+      "auc": 0.7525,
+      "pr_auc": 0.537,
+      "brier": 0.1683,
+      "precision_top10": 0.65
+    },
+    "lgbm_text": {
+      "auc": 0.7562,
+      "pr_auc": 0.5431,
+      "brier": 0.1674,
+      "precision_top10": 0.659
+    },
+    "lgbm_text_rescuer": {
+      "auc": 0.7758,
+      "pr_auc": 0.5637,
+      "brier": 0.1625,
+      "precision_top10": 0.676
+    }
+  }
+}

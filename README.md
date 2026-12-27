@@ -1,0 +1,209 @@
+# petfinder-ai-fur-good
+
+MIT-licensed open-source starter for the Kaggle competition
+**[PetFinder.my - AI Fur Good](https://www.kaggle.com/competitions/petfinder-ai-fur-good)**.
+
+The entry combines two things that are deliberately kept apart:
+
+| Layer | What it is | Code |
+|---|---|---|
+| **ML engine (REAL)** | A LightGBM model predicting the probability that a listing stalls for more than 100 days (`AdoptionSpeed == 4`), trained on the 14,993 rows of the public Kaggle `train.csv`. | `core/features.py`, `core/model.py`, `core/scoring.py`, `notebooks/train_model.py` |
+| **Business engine (SIMULATED)** | Group-buy sterilisation/vaccination vouchers: tutors pay less for their own pet, part of the margin funds vouchers for micro-rescuers, simulated DuitNow QR checkout + escrow, voucher allocation by model risk, anti-abuse guardrails. None of these money numbers was measured. | `core/batch_sim.py` |
+| **Thin UI** | A two-tab Streamlit app that only collects inputs and renders `core/` output. | `app.py` |
+
+No LLM API, no network call, no scraping of PetFinder.my, no payment provider, no
+physical goods: inference is local CPU only, so the marginal cost per scored listing
+is ~0.
+
+## Run it
+
+```bash
+pip install -r requirements.txt
+
+# 1) (optional) train the real model: put the Kaggle train.csv in data/ first
+#    data/ is git-ignored, the dataset is not redistributed here
+python notebooks/train_model.py --data data/train.csv
+#    -> artifacts/model.joblib + artifacts/metrics.json
+#       (measured results and protocol notes: TRAIN_REPORT.md)
+
+# 2) launch the app
+streamlit run app.py
+
+# 3) run the tests (no Kaggle data needed, ~15 s)
+pytest -q
+```
+
+Without an artifact at `artifacts/model.joblib` the app still works, but every score
+is then produced by a hand-set **heuristic fallback that is labelled on screen as
+"NOT a model result"**. Point the app at another artifact with an environment
+variable (the smoke bundle generated below is the usual example):
+
+```bash
+PETRISK_MODEL_PATH=artifacts/smoke_model.joblib streamlit run app.py
+```
+
+To check that the pipeline runs end to end *without* the Kaggle data:
+
+```bash
+python notebooks/train_model.py --smoke
+```
+
+`--smoke` trains on a tiny SYNTHETIC dataset. It proves the code paths work; its
+metrics are meaningless and are labelled as such everywhere (the app shows a red
+banner when it loads a smoke artifact). Smoke artifacts are not kept in the repo -
+regenerate them with the command above. The measured run on the real
+`data/train.csv` is written up in `TRAIN_REPORT.md`.
+
+(On Windows PowerShell set the variable first:
+`$env:PETRISK_MODEL_PATH = "artifacts/smoke_model.joblib"`.)
+
+## What is verified, what is assumed, what is simulated
+
+Facts, assumptions and simulations never appear mixed in the UI or in the API.
+
+**VERIFIED** (measured on the Kaggle `train.csv`, see `PROJECT_BRIEF.md`):
+
+- 14,993 rows; `AdoptionSpeed == 4` (stalled >100 days) is **28.0%** of them.
+- 83.7% of listings come from Selangor (41326) and Kuala Lumpur (41401).
+- 50.8% of animals come from micro-rescuers with 1-5 listings; sterilisation itself
+  does not accelerate adoption in this data - medical *uncertainty* and age weigh.
+- Offline ranking quality of the **shipped model** (`artifacts/model.joblib`, variant
+  `lgbm_tabular`, PRIMARY protocol `cold_start`): picking the top 10% by model risk
+  finds stalled animals **57.2%** of the time vs. **28.0%** for random picks, a
+  **2.04x** lift (AUC 0.7135, PR-AUC 0.4761, Brier 0.1806). Full numbers, per-slice
+  error analysis and real per-listing explanations: `TRAIN_REPORT.md`.
+- The **67.6% / 2.41x** figure (and the 0.7758 AUC) that `PROJECT_BRIEF.md` records for
+  variant 5 is an **old optimistic reference** only: that variant uses
+  `rescuer_total_posts`, which is informative solely under the `warm_history` protocol.
+  It is **not** what the shipped `cold_start` model achieves, and must not be quoted as
+  its result.
+
+**ASSUMED** (every threshold is exposed and named in code, none was measured):
+
+- `core/batch_sim.py::SimulationAssumptions`: tutor buyer rate (5% of MAU), tutor
+  price (RM 90), clinic list price (RM 120), off-peak batch discount (35%),
+  DuitNow QR fee (0.5%), share of margin redirected to subsidies (50%), tutors per
+  batch (20), batch close rate (80%), no-show rate (10%), FX (4.40), hosting and
+  inference cost (USD 0 - free tiers + local CPU).
+- `core/scoring.py::ASSUMED_GUARDRAILS`: minimum account age (30 days), maximum
+  active listings (50), vouchers per month (2), accounts per device (3), completed
+  handovers (1).
+- `core/scoring.py::HEURISTIC_WEIGHTS`: fallback odds multipliers, used only when no
+  artifact exists.
+
+**SIMULATED** (no real money, clinic, escrow or user involved):
+
+- The whole group-buy flow: pledge -> simulated DuitNow QR payment -> escrow ->
+  clinic confirmation -> release, with expired vouchers refunded (`ESCROW_STEPS`).
+- Revenue, clinic payout, margin, subsidy pool, voucher allocation and the
+  "pets served" figure. The app shows a `SIMULATED CHECKOUT / ESCROW` badge and the
+  `IS_SIMULATION_NOTICE` text on the batch tab.
+- The 57.2% vs 28.0% comparison is an offline prioritisation proxy, **not** a causal
+  effect of handing out a voucher.
+
+## Two evaluation protocols (read this before quoting a number)
+
+`notebooks/train_model.py` reports every variant under two labels and never blends
+them:
+
+| Protocol | Split | What it means |
+|---|---|---|
+| `cold_start` (**PRIMARY**) | `GroupKFold(5)` grouped by `RescuerID` | No rescuer is in both train and validation, so `rescuer_total_posts` is constant (cold-start value 1) on the validation side - exactly what the app sees for a brand-new rescuer. |
+| `warm_history` (SECONDARY, optimistic) | `StratifiedKFold(5)` on rows | The same rescuer may appear in train and validation. This is the only protocol in which rescuer history can help, and it overstates production accuracy because most animals come from micro-rescuers. |
+
+Any headline number (Top-10% precision, lift, AUC) must name its protocol. The
+baselines recorded in `PROJECT_BRIEF.md` predate this split; the brief now carries a
+note explaining that those rows are an **old optimistic `warm_history` reference**:
+the variants using `rescuer_total_posts` (including the 0.7758 AUC / 67.6% / 2.42x
+entry) cannot be reproduced under `cold_start`, and they are **not** the shipped model.
+The exported artifact is **selected on the PRIMARY protocol**: `lgbm_tabular`,
+AUC 0.7135, PR-AUC 0.4761, Brier 0.1806, Top-10% precision **57.2%** (2.04x over the
+28.0% base rate). `core/batch_sim.py::VERIFIED_TOP10_PRECISION` holds exactly that
+number, so the app and the simulation never display the legacy 67.6% as a result.
+Measured detail and the reconciliation against the brief: `TRAIN_REPORT.md`.
+
+Anti-leakage: the TF-IDF vectorizer, the text model, the LightGBM trees and the
+rescuer-count table are all fitted inside each fold. Probability calibration is an
+isotonic fit on out-of-fold scores, so Brier scores and the reliability table are
+honest; they are also reported before/after calibration.
+
+Per-listing output of `core.scoring.score_animal`: `risk_probability` (raw),
+`risk_probability_calibrated`, `priority_key` / `priority_label` (P1/P2/P3, a policy
+band, not a learned quantity), `voucher_action`, `top_reasons` and `signals`
+(readable facts about the record), `model_source`
+(`trained_artifact` | `heuristic_fallback` | `not_scored`), `model_note`, `warnings`
+(clipping and cold-start notes). `validate_record` runs first: an invalid record is
+never scored and comes back with `ok: False` plus the exact error list.
+
+## The app (`streamlit run app.py`)
+
+A sidebar and two tabs, nothing else.
+
+**Sidebar** - model status (artifact name, variant, training timestamp, `cold_start`
+metrics table, or a red banner if the loaded artifact came from `--smoke`), plus the
+one-line "verified vs. assumed" reminder.
+
+**Tab 1 - Group-Buy Batch (Demo)**: the SIMULATED money flow with a discreet
+`SIMULATED CHECKOUT / ESCROW` badge and the full notice on screen. Sliders for the
+`SimulationAssumptions` drive a simulated month (revenue, clinic payout, gross
+margin, subsidy pool, net margin, subsidised vouchers funded, payment fees, USD
+hosting + inference per 1,000 users). With the default assumptions and 1,000 MAU the
+simulation shows revenue RM 3,690.00, clinic payout RM 3,198.00, gross margin RM
+469.50, subsidy pool RM 234.75 and 3 subsidised vouchers - all ASSUMED inputs, not a
+forecast. If the tutor price drops below the batch clinic cost the page shows the
+`margin_warning` ("this batch loses money"). Below that: the escrow steps, the
+voucher allocation demo (a synthetic 8-listing pool ranked by the real scoring code)
+and the micro-rescuer anti-abuse check with its ASSUMED thresholds listed.
+
+**Tab 2 - Live Rescue Risk Scorer**: a web form in English labels (mapped back to the
+Kaggle integer codes), an optional raw-JSON text area, and a CSV batch (upload or
+paste) that scores only rows passing `validate_record` and shows the rejected rows
+with their errors, plus a download of the scored CSV. Invalid JSON, non-mapping JSON,
+out-of-range values and unreadable CSVs are reported on screen and never break the
+page; age >255 and fee >RM 1,000 are clipped and explained in a warning.
+
+## Repository layout
+
+```
+app.py                  thin Streamlit UI (English), two tabs
+core/features.py        shared feature engineering + FEATURE_COLUMNS contract
+core/model.py           PetFinderRiskModel (LightGBM + in-fold TF-IDF), IsotonicCalibrator
+core/scoring.py         load_model, validate_record, score_animal, score_batch,
+                        score_frame, priority bands, ASSUMED_GUARDRAILS
+core/batch_sim.py       SIMULATION: SimulationAssumptions, escrow steps, monthly
+                        unit economics, voucher allocation
+notebooks/train_model.py  CV training script (mirror of the public Kaggle Notebook)
+artifacts/              model.joblib (git-ignored, re-export with the training
+                        script) + metrics.json; the smoke_* files are synthetic-only
+                        and git-ignored as well
+tests/                  pytest suite (core contracts + headless Streamlit UI tests)
+PROJECT_BRIEF.md        verified facts, EDA numbers, baselines (Portuguese)
+CHECKLIST.md            competition submission checklist (Portuguese)
+```
+
+## Tests
+
+```bash
+pytest -q
+```
+
+106 tests (`tests/test_core.py`: 87, `tests/test_app.py`: 19), ~15 s, no Kaggle data
+and no network required. `tests/conftest.py` builds a
+60-row synthetic frame and a tiny fitted bundle, so the suite proves *contracts*
+(column order, float32 dtype, clipping, calibration, guardrail verdicts, empty-frame
+handling, JSON shape of the metrics file, the app rendering and every error path) and
+never claims model quality. One test runs `notebooks/train_model.py --smoke` in a
+subprocess end to end. The UI tests use `streamlit.testing.v1.AppTest` and point the
+app at a chosen artifact through `PETRISK_MODEL_PATH`.
+
+## Constraints this repository keeps
+
+- No LLM at runtime, no network call, no scraping of the real PetFinder.my site.
+- No physical goods, inventory or logistics: the voucher is a digital service.
+- No copied GPL code (e.g. sheltermanager/asm3); everything here is original MIT code.
+- Verified facts, ASSUMED parameters and SIMULATED flows stay separated in code, in
+  the UI and in the docs.
+
+## License
+
+MIT - see [LICENSE](LICENSE).
