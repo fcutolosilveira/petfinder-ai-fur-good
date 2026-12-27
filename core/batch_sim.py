@@ -74,8 +74,9 @@ TNG_EWALLET_WAIVER_MONTHLY_MYR = 4_000.0
 PAYMENT_FEE_MODES: tuple[str, ...] = ("fpx_flat", "duitnow_qr")
 
 IS_SIMULATION_NOTICE = (
-    "SIMULATION: no real payment, clinic, escrow or user was involved. All business "
-    "parameters are ASSUMED, not measured; only the stall base rate "
+    "SIMULATION: no real payment, clinic, escrow or user was involved. Prices taken from "
+    "published Malaysian price lists were never paid by this app and every other business "
+    "parameter is ASSUMED, not measured; only the stall base rate "
     f"({VERIFIED_STALL_BASE_RATE:.1%}) and the offline Top-10% precision "
     f"({VERIFIED_TOP10_PRECISION:.1%}, shipped model, cold_start protocol) come from the "
     "Kaggle training data."
