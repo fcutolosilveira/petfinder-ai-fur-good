@@ -112,7 +112,7 @@ class TestAppShell:
         captions = _text(missing_model.caption)
         assert "VERIFIED on the Kaggle train.csv" in captions
         # shipped cold_start model, not the legacy warm_history 67.6% reference
-        assert "28.0%" in captions and "57.2%" in captions
+        assert "28.0%" in captions and "65.9%" in captions
         assert "67.6%" not in captions
         assert "cold_start" in captions
         assert "ASSUMED" in captions
@@ -323,7 +323,7 @@ class TestTrainedArtifactBranch:
         assert not trained_app.exception
         assert "Stall risk (>100 days)" in {m.label for m in trained_app.metric}
         captions = _text(trained_app.caption)
-        assert "from the trained LightGBM artifact" in captions
+        assert "from the trained blend artifact" in captions
         assert "HEURISTIC fallback" not in captions
         assert "Trained artifact: `model.joblib`" in _text(trained_app.success)
 
@@ -348,7 +348,7 @@ class TestMissingArtifactIsNotSilentlyReplaced:
         at.button[0].click().run()
         captions = _text(at.caption)
         assert "HEURISTIC fallback" in captions
-        assert "from the trained LightGBM artifact" not in captions
+        assert "from the trained blend artifact" not in captions
 
     def test_csv_batch_reports_the_heuristic(
         self, missing_model_with_a_default_artifact: AppTest

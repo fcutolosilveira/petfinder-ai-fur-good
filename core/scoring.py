@@ -3,8 +3,10 @@
 What is real here
 -----------------
 * The probability ``P(AdoptionSpeed == 4)`` (>100 days without adoption) comes
-  from the LightGBM model trained by ``notebooks/train_model.py`` on the public
-  Kaggle data (14,993 rows).
+  from the shipped ``C_blend_90`` model trained by ``notebooks/train_model.py``
+  on the public Kaggle data (14,993 rows): 0.90 x regularised LightGBM on the
+  49-column listing matrix + 0.10 x a TF-IDF ``LogisticRegression`` on
+  ``Description``, then a cross-fitted Platt calibration.
 * The priority bands are a *tunable policy*, not a learned quantity: they map a
   probability to a subsidy action.
 * If no artifact exists yet, ``score_animal`` falls back to a hand-set,
@@ -132,6 +134,16 @@ FEATURE_LABELS: dict[str, str] = {
     "desc_words": "Description word count",
     "desc_is_empty": "Description is empty",
     "name_is_empty": "Pet name is empty",
+    # --- 49-column listing matrix: listing extras + native categoricals ------
+    "photo_per_pet": "Photos per animal in the litter",
+    "desc_upper_ratio": "Share of capital letters in the description",
+    "desc_exclam_count": "Count of '!' in the description",
+    "has_name": "Listing has a pet name",
+    "has_desc": "Listing has a description",
+    "breed1_is_307": "Breed1 code 307 (Mixed Breed in breed_labels.csv)",
+    "cat_breed1": "Breed1 code (categorical)",
+    "cat_breed2": "Breed2 code (categorical)",
+    "cat_state": "State code (categorical)",
 }
 
 
@@ -234,7 +246,10 @@ def record_warnings(record: Mapping[str, Any]) -> list[str]:
             "(max RM 3,000), so fee_myr is clipped to 1,000 (fee_is_capped=1)."
         )
     if _is_blank(record.get("Description")):
-        warnings.append("Description is empty: the TF-IDF block contributes nothing (desc_is_empty=1).")
+        warnings.append(
+            "Description is empty: the text head (TF-IDF on Description) gets no tokens, so it "
+            "returns its intercept only and the blend leans on LightGBM (desc_is_empty=1)."
+        )
     if _is_blank(record.get("State")):
         warnings.append("State is missing: the listing is scored as outside the Klang Valley (state_code=-1).")
     if _is_blank(record.get("RescuerID")):
@@ -247,7 +262,8 @@ def load_model(path: str | Path | None = None) -> dict[str, Any] | None:
 
     The artifact is a plain ``joblib`` bundle written by
     ``notebooks/train_model.py``: ``{"model": PetFinderRiskModel, "calibrator":
-    IsotonicCalibrator | None, "metrics": dict, "trained_at": str, ...}``.
+    PlattCalibrator | IsotonicCalibrator | None, "metrics": dict, "trained_at":
+    str, ...}``.
     A missing or unreadable artifact is never fatal: scoring falls back to the
     labelled heuristic.
     """
@@ -464,7 +480,7 @@ def _real_factors(
                       key=lambda e: e["contribution"])[:top_k]
     return {
         "method": "lightgbm_pred_contrib (SHAP values, native LightGBM)",
-        "scale": "log-odds (raw margin, before isotonic calibration)",
+        "scale": "log-odds of the LightGBM head (before the text blend and Platt calibration)",
         "bias": bias,
         "predicted_margin": float(bias + sum(e["contribution"] for e in entries)),
         "positive": positive,
@@ -524,9 +540,12 @@ def score_animal(
         source = "trained_artifact"
         factors = _real_factors(bundle, frame, top_k=top_k)
         factor_source = "lightgbm_pred_contrib" if factors is not None else "unavailable"
+        weight = float(getattr(bundle["model"], "text_weight_", 0.0))
         note = (
-            "Probability of stalling >100 days (AdoptionSpeed == 4) from the trained LightGBM "
-            f"artifact ({bundle.get('artifact_path', DEFAULT_MODEL_PATH)}); variant "
+            "Probability of stalling >100 days (AdoptionSpeed == 4) from the trained blend "
+            f"artifact ({bundle.get('artifact_path', DEFAULT_MODEL_PATH)}): "
+            f"{1.0 - weight:.2f} x regularised LightGBM on the 49-column listing matrix + "
+            f"{weight:.2f} x TF-IDF LogisticRegression on Description, Platt-calibrated; variant "
             f"`{bundle.get('best_variant', 'n/a')}`."
         )
     else:

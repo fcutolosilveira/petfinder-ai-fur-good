@@ -1,0 +1,705 @@
+{
+  "meta": {
+    "rows": 14993,
+    "rescuers": 5595,
+    "positive_rate": 0.2799306342960048,
+    "target": "AdoptionSpeed == 4 (>100 days, stalled)",
+    "folds": 5,
+    "fold_signature": "402a7409d04d",
+    "dry_run_sampled": false,
+    "es_on_val": false,
+    "shared_split_matches_train_model": true,
+    "baseline_params": {
+      "max_text_features": 20000,
+      "n_estimators": 400,
+      "learning_rate": 0.05,
+      "num_leaves": 31,
+      "min_child_samples": 20,
+      "n_jobs": -1
+    },
+    "regularised_lgbm_params": {
+      "objective": "binary",
+      "n_estimators": 4000,
+      "learning_rate": 0.02,
+      "num_leaves": 15,
+      "min_child_samples": 40,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 1.0,
+      "random_state": 42,
+      "n_jobs": -1,
+      "verbose": -1
+    },
+    "early_stopping_rounds": 100,
+    "inner_folds": 3,
+    "blend_weights": [
+      0.9,
+      0.95
+    ],
+    "mixed_breed_note": "data/breed_labels.csv not found: BreedID 307 is *assumed* to be 'Mixed Breed' (Kaggle breed_labels.csv) but could not be verified here, so the column is named `breed1_is_307`",
+    "mixed_breed_column": "breed1_is_307",
+    "cold_start_checks": {
+      "rows_scored": 14993,
+      "rescuer_overlap_rows": 0,
+      "rescuer_total_posts_value": 1.0
+    },
+    "fold_train_only_rescuer_listings_cold_rows": 14993,
+    "variant_b_feature_count": 49,
+    "feature_aliases": {
+      "log_age": "age_log1p (core.features: log1p(clip(Age, <=255)))",
+      "no_photo": "photo_is_zero (PhotoAmt == 0)",
+      "is_free": "fee_is_free (Fee == 0)"
+    },
+    "seconds_baseline": 4.0,
+    "seconds_b": 23.8,
+    "seconds_d": 17.1,
+    "best_iterations_b": [
+      260,
+      223,
+      297,
+      336,
+      295
+    ],
+    "best_iterations_d": [
+      76,
+      275,
+      234,
+      215,
+      167
+    ]
+  },
+  "variants": {
+    "A_baseline": {
+      "auc": 0.7135240260095095,
+      "pr_auc": 0.47607700184509166,
+      "logloss": 0.5405234803290716,
+      "brier": 0.18059595783291268,
+      "ece": 0.03620708680831649,
+      "precision_top10": 0.571714476317545,
+      "lift_top10": 2.042343374655457,
+      "positive_rate": 0.2799306342960048
+    },
+    "B_listing_features": {
+      "auc": 0.7508967506475054,
+      "pr_auc": 0.5433037687840003,
+      "logloss": 0.5092152133826077,
+      "brier": 0.16803823483752314,
+      "ece": 0.010377709412958638,
+      "precision_top10": 0.6564376250833889,
+      "lift_top10": 2.345001027609066,
+      "positive_rate": 0.2799306342960048
+    },
+    "C_blend_90": {
+      "auc": 0.7540773932720517,
+      "pr_auc": 0.5465256354585974,
+      "logloss": 0.5080989840975929,
+      "brier": 0.16762441701825934,
+      "ece": 0.01796773466732503,
+      "precision_top10": 0.6584389593062041,
+      "lift_top10": 2.352150420985923,
+      "positive_rate": 0.2799306342960048
+    },
+    "C_blend_95": {
+      "auc": 0.7526268123378588,
+      "pr_auc": 0.5450435317858789,
+      "logloss": 0.5083668801296174,
+      "brier": 0.1677444694287584,
+      "ece": 0.01254213923794416,
+      "precision_top10": 0.6557705136757839,
+      "lift_top10": 2.342617896483447,
+      "positive_rate": 0.2799306342960048
+    },
+    "D_with_rescuer_volume": {
+      "auc": 0.764721111155545,
+      "pr_auc": 0.552297179048315,
+      "logloss": 0.5019175414876367,
+      "brier": 0.16541156115393157,
+      "ece": 0.01752680695831324,
+      "precision_top10": 0.6564376250833889,
+      "lift_top10": 2.345001027609066,
+      "positive_rate": 0.2799306342960048
+    },
+    "C_text_only": {
+      "auc": 0.6277229483329498,
+      "pr_auc": 0.37134320114356867,
+      "logloss": 0.5754345027638667,
+      "brier": 0.19516839633269498,
+      "ece": 0.02295344397748812,
+      "precision_top10": 0.418945963975984,
+      "lift_top10": 1.496606346888713,
+      "positive_rate": 0.2799306342960048
+    }
+  },
+  "best_variant": "D_with_rescuer_volume",
+  "gain_label": "D_with_rescuer_volume",
+  "tables": {
+    "comparison": [
+      {
+        "variant": "A_baseline",
+        "ROC-AUC": "0.7135",
+        "PR-AUC": "0.4761",
+        "LogLoss": "0.5405",
+        "Brier": "0.1806",
+        "ECE": "0.0362",
+        "Top-10% prec": "0.5717",
+        "Top-10% lift": "2.04x",
+        "fold AUC range": "0.6930-0.7361"
+      },
+      {
+        "variant": "B_listing_features",
+        "ROC-AUC": "0.7509",
+        "PR-AUC": "0.5433",
+        "LogLoss": "0.5092",
+        "Brier": "0.1680",
+        "ECE": "0.0104",
+        "Top-10% prec": "0.6564",
+        "Top-10% lift": "2.35x",
+        "fold AUC range": "0.7439-0.7583"
+      },
+      {
+        "variant": "C_blend_90",
+        "ROC-AUC": "0.7541",
+        "PR-AUC": "0.5465",
+        "LogLoss": "0.5081",
+        "Brier": "0.1676",
+        "ECE": "0.0180",
+        "Top-10% prec": "0.6584",
+        "Top-10% lift": "2.35x",
+        "fold AUC range": "0.7481-0.7623"
+      },
+      {
+        "variant": "C_blend_95",
+        "ROC-AUC": "0.7526",
+        "PR-AUC": "0.5450",
+        "LogLoss": "0.5084",
+        "Brier": "0.1677",
+        "ECE": "0.0125",
+        "Top-10% prec": "0.6558",
+        "Top-10% lift": "2.34x",
+        "fold AUC range": "0.7462-0.7603"
+      },
+      {
+        "variant": "D_with_rescuer_volume",
+        "ROC-AUC": "0.7647",
+        "PR-AUC": "0.5523",
+        "LogLoss": "0.5019",
+        "Brier": "0.1654",
+        "ECE": "0.0175",
+        "Top-10% prec": "0.6564",
+        "Top-10% lift": "2.35x",
+        "fold AUC range": "0.7345-0.8046"
+      },
+      {
+        "variant": "C_text_only",
+        "ROC-AUC": "0.6277",
+        "PR-AUC": "0.3713",
+        "LogLoss": "0.5754",
+        "Brier": "0.1952",
+        "ECE": "0.0230",
+        "Top-10% prec": "0.4189",
+        "Top-10% lift": "1.50x",
+        "fold AUC range": "n/a"
+      }
+    ],
+    "calibration": [
+      {
+        "variant": "A_baseline",
+        "calibration": "raw",
+        "brier": 0.18059595783291268,
+        "logloss": 0.5405234803290716,
+        "ece": 0.03620708680831649,
+        "auc": 0.7135240260095095
+      },
+      {
+        "variant": "A_baseline",
+        "calibration": "platt",
+        "brier": 0.17876290243653872,
+        "logloss": 0.5346116391565131,
+        "ece": 0.00506855424661453,
+        "auc": 0.7134248995581893
+      },
+      {
+        "variant": "A_baseline",
+        "calibration": "isotonic",
+        "brier": 0.17906440805872426,
+        "logloss": 0.5362984662837549,
+        "ece": 0.004193968341657319,
+        "auc": 0.7101134934416977
+      },
+      {
+        "variant": "B_listing_features",
+        "calibration": "raw",
+        "brier": 0.16803823483752314,
+        "logloss": 0.5092152133826077,
+        "ece": 0.010377709412958638,
+        "auc": 0.7508967506475054
+      },
+      {
+        "variant": "B_listing_features",
+        "calibration": "platt",
+        "brier": 0.16806647554842188,
+        "logloss": 0.5092981881965332,
+        "ece": 0.008484244442558759,
+        "auc": 0.7507887631764357
+      },
+      {
+        "variant": "B_listing_features",
+        "calibration": "isotonic",
+        "brier": 0.16817407707886917,
+        "logloss": 0.5102529149695164,
+        "ece": 0.0038222921331330134,
+        "auc": 0.7485692818747102
+      },
+      {
+        "variant": "C_blend_90",
+        "calibration": "raw",
+        "brier": 0.16762441701825934,
+        "logloss": 0.5080989840975929,
+        "ece": 0.01796773466732503,
+        "auc": 0.7540773932720517
+      },
+      {
+        "variant": "C_blend_90",
+        "calibration": "platt",
+        "brier": 0.1673521322368696,
+        "logloss": 0.507034426414207,
+        "ece": 0.009405498328917041,
+        "auc": 0.7539826145689025
+      },
+      {
+        "variant": "C_blend_90",
+        "calibration": "isotonic",
+        "brier": 0.16752883810248173,
+        "logloss": 0.5090506883322715,
+        "ece": 0.004913334127732592,
+        "auc": 0.7521411666601783
+      },
+      {
+        "variant": "C_blend_95",
+        "calibration": "raw",
+        "brier": 0.1677444694287584,
+        "logloss": 0.5083668801296174,
+        "ece": 0.01254213923794416,
+        "auc": 0.7526268123378588
+      },
+      {
+        "variant": "C_blend_95",
+        "calibration": "platt",
+        "brier": 0.16768431690303748,
+        "logloss": 0.508077496834105,
+        "ece": 0.008222096213654509,
+        "auc": 0.7525230953707032
+      },
+      {
+        "variant": "C_blend_95",
+        "calibration": "isotonic",
+        "brier": 0.1679212711388103,
+        "logloss": 0.5101673020031195,
+        "ece": 0.005319616626775996,
+        "auc": 0.7499228771269868
+      },
+      {
+        "variant": "D_with_rescuer_volume",
+        "calibration": "raw",
+        "brier": 0.16541156115393157,
+        "logloss": 0.5019175414876367,
+        "ece": 0.01752680695831324,
+        "auc": 0.764721111155545
+      },
+      {
+        "variant": "D_with_rescuer_volume",
+        "calibration": "platt",
+        "brier": 0.16517429174204915,
+        "logloss": 0.5014592027243787,
+        "ece": 0.01097016552026822,
+        "auc": 0.764604770269842
+      },
+      {
+        "variant": "D_with_rescuer_volume",
+        "calibration": "isotonic",
+        "brier": 0.16533416373616358,
+        "logloss": 0.5039719815789669,
+        "ece": 0.004179892297207238,
+        "auc": 0.7625722642092576
+      }
+    ],
+    "subgroup": [
+      {
+        "cut": "(all rows)",
+        "group": "(all rows)",
+        "n": 14993,
+        "positives": 4197,
+        "predicted_rate": 0.2774152155323856,
+        "actual_rate": 0.2799306342960048,
+        "gap": -0.002515418763619215,
+        "auc": 0.764721111155545
+      },
+      {
+        "cut": "PhotoAmt",
+        "group": "PhotoAmt == 0",
+        "n": 341,
+        "positives": 213,
+        "predicted_rate": 0.5311475829625788,
+        "actual_rate": 0.624633431085044,
+        "gap": -0.09348584812246519,
+        "auc": 0.7176679870892018
+      },
+      {
+        "cut": "PhotoAmt",
+        "group": "PhotoAmt > 0",
+        "n": 14652,
+        "positives": 3984,
+        "predicted_rate": 0.27151003280690805,
+        "actual_rate": 0.2719082719082719,
+        "gap": -0.0003982391013638287,
+        "auc": 0.7601891678073374
+      },
+      {
+        "cut": "Age",
+        "group": "0-3m",
+        "n": 7952,
+        "positives": 1468,
+        "predicted_rate": 0.19721481385070141,
+        "actual_rate": 0.1846076458752515,
+        "gap": 0.012607167975449918,
+        "auc": 0.7501927822331893
+      },
+      {
+        "cut": "Age",
+        "group": "4-12m",
+        "n": 4259,
+        "positives": 1622,
+        "predicted_rate": 0.3650104190557606,
+        "actual_rate": 0.3808405729044377,
+        "gap": -0.015830153848677087,
+        "auc": 0.7104485536613319
+      },
+      {
+        "cut": "Age",
+        "group": "13-24m",
+        "n": 1241,
+        "positives": 531,
+        "predicted_rate": 0.4067592508533415,
+        "actual_rate": 0.42788074133763093,
+        "gap": -0.021121490484289407,
+        "auc": 0.6993780005835389
+      },
+      {
+        "cut": "Age",
+        "group": "25m+",
+        "n": 1541,
+        "positives": 576,
+        "predicted_rate": 0.3450139660407513,
+        "actual_rate": 0.3737832576249189,
+        "gap": -0.028769291584167578,
+        "auc": 0.7479634427173287
+      },
+      {
+        "cut": "Type",
+        "group": "Dog (Type 1)",
+        "n": 8132,
+        "positives": 2414,
+        "predicted_rate": 0.29146577726896156,
+        "actual_rate": 0.29685194294146583,
+        "gap": -0.005386165672504273,
+        "auc": 0.7599293267992209
+      },
+      {
+        "cut": "Type",
+        "group": "Cat (Type 2)",
+        "n": 6861,
+        "positives": 1783,
+        "predicted_rate": 0.2607617877460809,
+        "actual_rate": 0.25987465384054803,
+        "gap": 0.0008871339055328553,
+        "auc": 0.7698282010948883
+      }
+    ],
+    "strata": [
+      {
+        "rescuer_listings": "1 listing",
+        "rows": 3783,
+        "rescuers": 3783,
+        "positive_rate": 0.436690457309014,
+        "auc_A_baseline": 0.6576948948020857,
+        "auc_B_listing_features": 0.7104753648152546,
+        "auc_D_with_rescuer_volume": 0.7054935615490459
+      },
+      {
+        "rescuer_listings": "2-19 listings",
+        "rows": 6731,
+        "rescuers": 1727,
+        "positive_rate": 0.25954538701530233,
+        "auc_A_baseline": 0.7004426758644261,
+        "auc_B_listing_features": 0.7385787352958202,
+        "auc_D_with_rescuer_volume": 0.745130439156876
+      },
+      {
+        "rescuer_listings": "20+ listings",
+        "rows": 4479,
+        "rescuers": 85,
+        "positive_rate": 0.1781647689216343,
+        "auc_A_baseline": 0.7486769082445314,
+        "auc_B_listing_features": 0.788886778206042,
+        "auc_D_with_rescuer_volume": 0.7513241130536202
+      }
+    ],
+    "gains_table": [
+      {
+        "feature": "rescuer_listings",
+        "mean_gain": "17,190",
+        "gain_share": "23.5%"
+      },
+      {
+        "feature": "age_months",
+        "mean_gain": "11,373",
+        "gain_share": "15.6%"
+      },
+      {
+        "feature": "cat_breed1",
+        "mean_gain": "9,971",
+        "gain_share": "13.7%"
+      },
+      {
+        "feature": "photo_per_pet",
+        "mean_gain": "5,837",
+        "gain_share": "8.0%"
+      },
+      {
+        "feature": "sterilized_is_no",
+        "mean_gain": "4,810",
+        "gain_share": "6.6%"
+      },
+      {
+        "feature": "breed1_is_307",
+        "mean_gain": "3,112",
+        "gain_share": "4.3%"
+      },
+      {
+        "feature": "age_log1p",
+        "mean_gain": "3,103",
+        "gain_share": "4.3%"
+      },
+      {
+        "feature": "desc_len",
+        "mean_gain": "2,326",
+        "gain_share": "3.2%"
+      },
+      {
+        "feature": "desc_upper_ratio",
+        "mean_gain": "2,303",
+        "gain_share": "3.2%"
+      },
+      {
+        "feature": "cat_state",
+        "mean_gain": "2,269",
+        "gain_share": "3.1%"
+      },
+      {
+        "feature": "desc_words",
+        "mean_gain": "1,464",
+        "gain_share": "2.0%"
+      },
+      {
+        "feature": "cat_breed2",
+        "mean_gain": "1,401",
+        "gain_share": "1.9%"
+      },
+      {
+        "feature": "fee_myr",
+        "mean_gain": "1,122",
+        "gain_share": "1.5%"
+      },
+      {
+        "feature": "photo_amt",
+        "mean_gain": "1,030",
+        "gain_share": "1.4%"
+      },
+      {
+        "feature": "sterilized_code",
+        "mean_gain": "911",
+        "gain_share": "1.2%"
+      }
+    ],
+    "gains_table_b": [
+      {
+        "feature": "age_months",
+        "mean_gain": "14,241",
+        "gain_share": "19.7%"
+      },
+      {
+        "feature": "cat_breed1",
+        "mean_gain": "11,394",
+        "gain_share": "15.7%"
+      },
+      {
+        "feature": "photo_per_pet",
+        "mean_gain": "8,898",
+        "gain_share": "12.3%"
+      },
+      {
+        "feature": "sterilized_is_no",
+        "mean_gain": "4,686",
+        "gain_share": "6.5%"
+      },
+      {
+        "feature": "desc_upper_ratio",
+        "mean_gain": "4,612",
+        "gain_share": "6.4%"
+      },
+      {
+        "feature": "desc_len",
+        "mean_gain": "3,065",
+        "gain_share": "4.2%"
+      },
+      {
+        "feature": "age_log1p",
+        "mean_gain": "2,803",
+        "gain_share": "3.9%"
+      },
+      {
+        "feature": "desc_words",
+        "mean_gain": "2,484",
+        "gain_share": "3.4%"
+      },
+      {
+        "feature": "cat_state",
+        "mean_gain": "2,408",
+        "gain_share": "3.3%"
+      },
+      {
+        "feature": "cat_breed2",
+        "mean_gain": "2,237",
+        "gain_share": "3.1%"
+      },
+      {
+        "feature": "breed1_is_307",
+        "mean_gain": "2,115",
+        "gain_share": "2.9%"
+      },
+      {
+        "feature": "fee_myr",
+        "mean_gain": "1,626",
+        "gain_share": "2.2%"
+      },
+      {
+        "feature": "photo_amt",
+        "mean_gain": "1,499",
+        "gain_share": "2.1%"
+      },
+      {
+        "feature": "quantity",
+        "mean_gain": "1,438",
+        "gain_share": "2.0%"
+      },
+      {
+        "feature": "maturity_code",
+        "mean_gain": "1,375",
+        "gain_share": "1.9%"
+      }
+    ],
+    "text_extremes": [
+      {
+        "term": "siblings",
+        "mean_coef": "-1.8713",
+        "direction": "adopt"
+      },
+      {
+        "term": "must",
+        "mean_coef": "-1.7131",
+        "direction": "adopt"
+      },
+      {
+        "term": "kitten",
+        "mean_coef": "-1.7069",
+        "direction": "adopt"
+      },
+      {
+        "term": "already",
+        "mean_coef": "-1.6792",
+        "direction": "adopt"
+      },
+      {
+        "term": "compulsory",
+        "mean_coef": "-1.6264",
+        "direction": "adopt"
+      },
+      {
+        "term": "adoption",
+        "mean_coef": "-1.6260",
+        "direction": "adopt"
+      },
+      {
+        "term": "email",
+        "mean_coef": "-1.6019",
+        "direction": "adopt"
+      },
+      {
+        "term": "found",
+        "mean_coef": "-1.5962",
+        "direction": "adopt"
+      },
+      {
+        "term": "rachel",
+        "mean_coef": "-1.4776",
+        "direction": "adopt"
+      },
+      {
+        "term": "at",
+        "mean_coef": "-1.4688",
+        "direction": "adopt"
+      },
+      {
+        "term": "dog",
+        "mean_coef": "+1.6068",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "whatsapp",
+        "mean_coef": "+1.6000",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "for her",
+        "mean_coef": "+1.4824",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "other dogs",
+        "mean_coef": "+1.3212",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "loyal",
+        "mean_coef": "+1.3161",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "us if",
+        "mean_coef": "+1.2903",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "female dog",
+        "mean_coef": "+1.2855",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "open for",
+        "mean_coef": "+1.2854",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "contact furry",
+        "mean_coef": "+1.2729",
+        "direction": "stall (risk)"
+      },
+      {
+        "term": "very friendly",
+        "mean_coef": "+1.2640",
+        "direction": "stall (risk)"
+      }
+    ]
+  }
+}

@@ -26,7 +26,7 @@ labelled with where it comes from:
 
 Only two constants come from verified Kaggle data and are named ``VERIFIED_*``:
 the 28.0% stall base rate and the offline Top-10% precision of the SHIPPED
-artifact (57.2%), measured on the Kaggle ``train.csv`` under the PRIMARY
+artifact (65.9%), measured on the Kaggle ``train.csv`` under the PRIMARY
 ``cold_start`` protocol -- see ``TRAIN_REPORT.md``.
 """
 
@@ -41,14 +41,15 @@ import pandas as pd
 
 # --- verified numbers (Kaggle train.csv, see TRAIN_REPORT.md) ----------------
 VERIFIED_STALL_BASE_RATE = 0.28  # AdoptionSpeed == 4 share of the 14,993 rows
-# Offline Top-10% precision of the SHIPPED artifact (artifacts/model.joblib,
-# variant lgbm_tabular) under the PRIMARY `cold_start` protocol -- GroupKFold(5)
-# grouped by RescuerID: 57.2% of the top-decile listings stall vs 28.0% for random
-# picks, a 2.04x lift.  The 0.676 / 2.41x figure of PROJECT_BRIEF.md variant 5 was a
-# `warm_history` (optimistic: the same rescuer appears in train and validation)
-# reference and is NOT what this app's model achieves -- do not quote it for the
-# shipped model.
-VERIFIED_TOP10_PRECISION = 0.572
+# Offline Top-10% precision of the SHIPPED artifact (artifacts/model.joblib, variant
+# C_blend_90: 0.90 x regularised LightGBM on the 49-column listing matrix + 0.10 x
+# in-fold TF-IDF LogisticRegression on Description) under the PRIMARY `cold_start`
+# protocol -- GroupKFold(5) grouped by RescuerID: 65.9% of the top-decile listings
+# stall vs 28.0% for random picks, a 2.35x lift.  The 0.676 / 2.41x figure of
+# PROJECT_BRIEF.md variant 5 was a `warm_history` (optimistic: the same rescuer
+# appears in train and validation) reference and is NOT what this app's model
+# achieves -- do not quote it for the shipped model.
+VERIFIED_TOP10_PRECISION = 0.659
 VERIFIED_RANDOM_TOP10_PRECISION = 0.280
 
 # --- PUBLISHED Malaysian price references (reputable, but NOT paid by us) -----

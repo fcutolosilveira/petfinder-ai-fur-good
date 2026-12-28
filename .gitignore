@@ -21,6 +21,13 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 
+# Local output of notebooks/kaggle_submission.ipynb (on Kaggle it writes to /kaggle/working)
+kaggle_outputs/
+
+# Local brand asset: nothing in app.py / the notebook / the docs references it, so
+# it is not shipped with the repository (1.5 MB binary).
+images/logo_brand.jpeg
+
 # Tooling
 .idea/
 .vscode/

@@ -1,8 +1,19 @@
 """Training script (mirror of the public Kaggle Notebook) for petfinder-ai-fur-good.
 
+Recipe (the SHIPPED model, variant ``C_blend_90`` of ``reports/ablation_upgrade.md``)
+------------------------------------------------------------------------------------
+* Target: ``AdoptionSpeed == 4`` (>100 days without adoption, 28.0% of rows).
+* 0.90 x a regularised LightGBM on the 49-column listing matrix
+  (``core.features.build_listing_matrix``: 46 numeric + 3 native categorical
+  columns, raw Kaggle codes -- no one-hot).
+* 0.10 x the in-fold text head: TF-IDF (1-2 grams, min_df=3, sublinear) +
+  ``LogisticRegression`` fitted on the cleaned ``Description`` alone.
+* ``n_estimators`` is chosen by early stopping on an INNER 3-fold ``GroupKFold``
+  over the fold-train rescuers; the rows being scored never pick the tree count.
+* Cross-fitted Platt calibration (``sigmoid(a * logit(p) + b)``) of the blend.
+
 Protocol
 --------
-* Target: ``AdoptionSpeed == 4`` (>100 days without adoption, 28.0% of rows).
 * Two LABELLED protocols, because they answer different questions:
   - ``cold_start`` (PRIMARY): ``GroupKFold(5)`` grouped by ``RescuerID``.  No rescuer
     appears in both train and validation, so every scored listing comes from an
@@ -12,12 +23,13 @@ Protocol
   - ``warm_history`` (SECONDARY, optimistic): ``StratifiedKFold(5)`` on rows, where a
     rescuer may appear in train and validation.  This is the only place where the
     value of rescuer history is measurable, and it overstates production accuracy.
-* Anti-leakage: the TF-IDF vectorizer, the LightGBM trees, the text model and the
-  ``rescuer_total_posts`` table are all fitted INSIDE each fold.
+* Anti-leakage: the TF-IDF vectorizer, the text-head coefficients, the LightGBM
+  trees, the categorical vocabularies and the ``rescuer_total_posts`` table are all
+  fitted INSIDE each fold.
 * Reported WITH and WITHOUT ``rescuer_total_posts`` (cold start = 1); the
   rescuer-history variant exists only in the optimistic ``warm_history`` protocol
   because GroupKFold by RescuerID makes that feature constant at validation.
-* Probability calibration (isotonic, cross-fitted on the out-of-fold scores) plus
+* Probability calibration (Platt, cross-fitted on the out-of-fold scores) plus
   Brier / reliability tables before and after calibration.
 * Precision & Lift @ Top 5% / 10% / 20%: the real metric when the voucher budget
   is limited.
@@ -76,22 +88,24 @@ import lightgbm  # noqa: E402
 import sklearn  # noqa: E402
 
 from core.features import (  # noqa: E402
+    build_description_corpus,
     build_features,
-    build_text_corpus,
     clean_text,
     rescuer_counts_from,
     target_from,
 )
-from core.model import IsotonicCalibrator, PetFinderRiskModel  # noqa: E402
+from core.model import IsotonicCalibrator, PetFinderRiskModel, PlattCalibrator  # noqa: E402
 
 TARGET_NAME = "AdoptionSpeed == 4 (>100 days)"
 
+# Variant names follow ``reports/ablation_upgrade.md`` so the numbers here and the
+# ablation table can be read side by side.  ``C_blend_90`` is the SHIPPED model.
 VARIANTS: tuple[str, ...] = (
-    "logreg_numeric",
-    "text_only",
-    "lgbm_tabular",
-    "lgbm_text",
-    "lgbm_text_rescuer",
+    "logreg_numeric",       # A_baseline: the original 27-feature logistic regression
+    "text_only",            # C_text_only: TF-IDF + LogReg on Description alone
+    "B_listing_features",   # regularised LightGBM on the 49-column listing matrix
+    "C_blend_90",           # 0.90 x B_listing_features + 0.10 x text head  <- SHIPPED
+    "D_rescuer_history",    # C_blend_90 + rescuer_total_posts (warm_history only)
 )
 
 REQUIRED_COLUMNS = ("Type", "Age", "AdoptionSpeed", "RescuerID")
@@ -217,11 +231,11 @@ def build_estimator(variant: str, params: dict[str, Any]):
                 ("clf", LogisticRegression(max_iter=1000)),
             ]
         )
-    if variant == "lgbm_tabular":
+    if variant == "B_listing_features":
         return PetFinderRiskModel(use_text=False, use_rescuer_history=False, **params)
-    if variant == "lgbm_text":
+    if variant == "C_blend_90":
         return PetFinderRiskModel(use_text=True, use_rescuer_history=False, **params)
-    if variant == "lgbm_text_rescuer":
+    if variant == "D_rescuer_history":
         return PetFinderRiskModel(use_text=True, use_rescuer_history=True, **params)
     raise ValueError(f"unknown variant: {variant}")
 
@@ -235,9 +249,10 @@ def fit_predict_fold(variant: str, train_df: pd.DataFrame, y_train: np.ndarray,
         return est.predict_proba(build_features(valid_df, None))[:, 1]
     if variant == "text_only":
         # vectorizer fitted on the fold-train descriptions only
-        est.fit(build_text_corpus(train_df), y_train)
-        return est.predict_proba(build_text_corpus(valid_df))[:, 1]
-    # PetFinderRiskModel fits TF-IDF, trees and the rescuer table inside itself
+        est.fit(build_description_corpus(train_df), y_train)
+        return est.predict_proba(build_description_corpus(valid_df))[:, 1]
+    # PetFinderRiskModel fits the TF-IDF vocabulary, the text head, the early-stopping
+    # probe and the rescuer table inside itself, on the fold-train rows only.
     est.fit(train_df, y_train)
     return est.predict_proba(valid_df)[:, 1]
 
@@ -261,9 +276,12 @@ PROTOCOL_NOTES: dict[str, str] = {
 # The PRIMARY protocol never sees rescuer history (constant = 1 under GroupKFold by
 # RescuerID), so the rescuer-history variant only exists in the optimistic protocol.
 PROTOCOL_VARIANTS: dict[str, tuple[str, ...]] = {
-    COLD_START: tuple(v for v in VARIANTS if v != "lgbm_text_rescuer"),
+    COLD_START: tuple(v for v in VARIANTS if v != "D_rescuer_history"),
     WARM_HISTORY: VARIANTS,
 }
+# Only the PetFinderRiskModel variants implement the DataFrame contract core/scoring.py
+# needs (listing_frame / contributions), so only they can be exported as the artifact.
+EXPORTABLE_VARIANTS: tuple[str, ...] = ("B_listing_features", "C_blend_90")
 
 
 def run_cv(df: pd.DataFrame, y: np.ndarray, variant: str, n_splits: int,
@@ -391,28 +409,39 @@ def error_analysis(df: pd.DataFrame, y: np.ndarray, oof: np.ndarray,
 def cross_fitted_calibration(
     probabilities: np.ndarray,
     y: np.ndarray,
+    method: str = "platt",
     n_splits: int = 5,
     random_state: int = 42,
 ) -> np.ndarray:
-    """Out-of-fold isotonic calibration: each fold's calibrator is fitted on the
-    OOF scores of the other folds only, so the calibrated OOF vector keeps zero
-    second-level leakage.  The calibrator exported in the artifact is refitted on
-    the full OOF vector afterwards (documented limitation)."""
+    """Out-of-fold calibration: each fold's calibrator is fitted on the OOF scores of
+    the other folds only, so the calibrated OOF vector keeps zero second-level
+    leakage.  The calibrator exported in the artifact is refitted on the full OOF
+    vector afterwards (documented limitation).
+
+    ``method`` is ``"platt"`` (the shipped choice: a strictly monotone sigmoid on the
+    log-odds, which preserves the ranking) or ``"isotonic"`` (kept for comparison).
+    """
+    if method == "platt":
+        factory = PlattCalibrator
+    elif method == "isotonic":
+        factory = IsotonicCalibrator
+    else:
+        raise ValueError(f"unknown calibration method: {method}")
     p = np.asarray(probabilities, dtype="float64")
     y_arr = np.asarray(y).astype(int)
     calibrated = np.zeros_like(p)
     splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     for tr, va in splitter.split(p.reshape(-1, 1), y_arr):
-        fold_calibrator = IsotonicCalibrator().fit(p[tr], y_arr[tr])
+        fold_calibrator = factory().fit(p[tr], y_arr[tr])
         calibrated[va] = fold_calibrator.transform(p[va])
     return calibrated
 
 
 # Numbers already measured for the Kaggle train.csv and recorded in PROJECT_BRIEF.md.
 # These are an OLD OPTIMISTIC REFERENCE, not the result of the shipped artifact: the
-# shipped model (lgbm_tabular, PRIMARY cold_start protocol) reaches AUC 0.7135 /
-# Top-10% 0.5717 -> see TRAIN_REPORT.md, and core/batch_sim.py::VERIFIED_TOP10_PRECISION
-# carries 0.572 so the app never quotes 0.676 for it.
+# shipped model (C_blend_90, PRIMARY cold_start protocol) reaches AUC 0.7541 /
+# Top-10% 0.658 -> see TRAIN_REPORT.md, and core/batch_sim.py::VERIFIED_TOP10_PRECISION
+# carries 0.658 so the app never quotes 0.676 for it.
 # Caveat kept on purpose: the brief attributes variants 3-5 to a GroupKFold split by
 # RescuerID, but variant 5 beats variant 4 there, which a strict by-rescuer split cannot
 # produce (validation rescuers are always unseen, so rescuer_total_posts is constant at
@@ -430,7 +459,7 @@ BRIEF_REFERENCE: dict[str, dict[str, float]] = {
 def build_prediction_examples(
     bundle: dict[str, Any],
     final_model: PetFinderRiskModel,
-    calibrator: IsotonicCalibrator,
+    calibrator: PlattCalibrator,
     df: pd.DataFrame,
     y: np.ndarray,
     n_examples: int = 3,
@@ -458,6 +487,8 @@ def build_prediction_examples(
     for position in picks:
         row = df.iloc[position]
         result = score_animal(row.to_dict(), model=bundle)
+        parts = final_model.predict_parts(df.iloc[[position]])
+        text_head = parts["text"]
         listing: dict[str, Any] = {}
         for field in listing_fields:
             if field not in row.index:
@@ -481,6 +512,10 @@ def build_prediction_examples(
                 "listing": listing,
                 "risk_probability": result["risk_probability"],
                 "risk_probability_calibrated": result["risk_probability_calibrated"],
+                # the two heads behind risk_probability: 0.90 * lightgbm + 0.10 * text
+                "lightgbm_probability": float(parts["lightgbm"][0]),
+                "text_probability": None if text_head is None else float(text_head[0]),
+                "text_weight": float(parts["text_weight"]),
                 "priority_key": result["priority_key"],
                 "priority_label": result["priority_label"],
                 "model_source": result["model_source"],
@@ -535,7 +570,8 @@ def main(argv: list[str] | None = None) -> int:
         source = "SYNTHETIC smoke data (make_smoke_dataset) -- metrics are meaningless as a result"
         params = {
             "max_text_features": 2000, "n_estimators": 40, "learning_rate": 0.1,
-            "num_leaves": 15, "min_child_samples": 5, "n_jobs": 1,
+            "num_leaves": 15, "min_child_samples": 5, "text_weight": 0.10,
+            "early_stopping_rounds": 20, "inner_folds": 2, "n_jobs": 1,
         }
         n_splits = min(args.folds, 3)
         print("!! SMOKE MODE: SYNTHETIC DATA. The pipeline is validated; the numbers are NOT a result.")
@@ -546,9 +582,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         df = load_dataset(args.data)
         source = str(args.data)
+        # C_blend_90 of reports/ablation_upgrade.md: regularised LightGBM + 10% text head,
+        # trees chosen by early stopping on an inner 3-fold GroupKFold over the rescuers.
         params = {
-            "max_text_features": 20000, "n_estimators": 400, "learning_rate": 0.05,
-            "num_leaves": 31, "min_child_samples": 20, "n_jobs": -1,
+            "max_text_features": 20000, "n_estimators": 4000, "learning_rate": 0.02,
+            "num_leaves": 15, "min_child_samples": 40, "subsample": 0.8,
+            "colsample_bytree": 0.8, "reg_lambda": 1.0, "text_weight": 0.10,
+            "early_stopping_rounds": 100, "inner_folds": 3, "n_jobs": -1,
         }
         n_splits = args.folds
 
@@ -574,23 +614,24 @@ def main(argv: list[str] | None = None) -> int:
     # The exportable artifact must implement the DataFrame contract used by core/scoring.py,
     # and it is chosen on the PRIMARY (cold-start) protocol.  That protocol has no
     # rescuer_total_posts variant: under GroupKFold by RescuerID the feature is constant 1.
-    cold_start_lgbm = [v for v in PROTOCOL_VARIANTS[COLD_START] if v.startswith("lgbm_")]
-    best_lgbm = max(cold_start_lgbm, key=lambda v: results[COLD_START][v]["metrics"]["auc"])
+    cold_start_models = [v for v in PROTOCOL_VARIANTS[COLD_START] if v in EXPORTABLE_VARIANTS]
+    best_lgbm = max(cold_start_models, key=lambda v: results[COLD_START][v]["metrics"]["auc"])
     best_oof = results[COLD_START][best_lgbm]["oof"]
     print(f"\nBest exported variant: {best_lgbm} (selected on the {COLD_START} protocol)")
 
-    # Cross-fitted isotonic calibration on the OOF scores: each fold's calibrator only sees
+    # Cross-fitted Platt calibration on the OOF scores: each fold's calibrator only sees
     # the other folds, so the calibration table keeps zero second-level leakage.  The
     # calibrator exported in the artifact is refitted on the full OOF vector afterwards.
-    calibrated_oof = cross_fitted_calibration(best_oof, y, n_splits=n_splits)
-    calibrator = IsotonicCalibrator().fit(best_oof, y)
+    calibrated_oof = cross_fitted_calibration(best_oof, y, method="platt", n_splits=n_splits)
+    calibrator = PlattCalibrator().fit(best_oof, y)
     brier_before = float(brier_score_loss(y, best_oof))
     brier_after = float(brier_score_loss(y, calibrated_oof))
     reliability_before = reliability_table(y, best_oof)
     reliability_after = reliability_table(y, calibrated_oof)
     calibrated_metrics = classification_metrics(y, calibrated_oof)
-    print(f"Calibration (cross-fitted isotonic on {COLD_START} OOF): "
-          f"Brier {brier_before:.4f} -> {brier_after:.4f}")
+    print(f"Calibration (cross-fitted Platt on {COLD_START} OOF): "
+          f"Brier {brier_before:.4f} -> {brier_after:.4f}  "
+          f"(a={calibrator.a_:.4f}, b={calibrator.b_:+.4f})")
     print(reliability_after.to_string(index=False, float_format=lambda v: f"{v:.3f}"))
 
     analysis_by_protocol = {
@@ -627,10 +668,13 @@ def main(argv: list[str] | None = None) -> int:
         "artifact_path": portable_path(args.out),
         "label": TARGET_NAME,
         "protocol": (
-            f"n_splits={n_splits}; TF-IDF, trees and rescuer_total_posts fitted inside each fold "
+            f"n_splits={n_splits}; the TF-IDF vocabulary, the text head, the early-stopping "
+            "probe, the LightGBM trees and rescuer_total_posts are all fitted inside each fold "
             "(cold start = 1); reported WITH and WITHOUT rescuer_total_posts under two labelled "
             f"protocols: {COLD_START} (primary, GroupKFold by RescuerID) and {WARM_HISTORY} "
-            "(secondary, optimistic). Artifact selected on the primary protocol."
+            "(secondary, optimistic). Artifact selected on the primary protocol. Recipe: the "
+            "regularised LightGBM in the 49-column listing matrix blended with the in-fold "
+            "TF-IDF + LogisticRegression head on Description (see reports/ablation_upgrade.md)."
         ),
         "protocols": dict(PROTOCOL_NOTES),
         "metrics": {
@@ -641,12 +685,13 @@ def main(argv: list[str] | None = None) -> int:
         },
         "calibration": {
             "protocol": COLD_START,
-            "method": "isotonic",
+            "method": "platt",
             "fit": (
                 "cross-fitted on the OOF scores for the reported table (each fold's calibrator "
                 "fitted on the other folds); the exported calibrator is refitted on the full OOF "
                 "vector of the primary model"
             ),
+            "params": {"a": calibrator.a_, "b": calibrator.b_},
             "brier_before": brier_before,
             "brier_after": brier_after,
             "calibrated_metrics": calibrated_metrics,
@@ -684,8 +729,12 @@ def main(argv: list[str] | None = None) -> int:
     print("\nExample listings (in-sample, real rows) with pred_contrib factors:")
     for example in examples:
         factors = example["top_factors"] or {}
+        text_p = example["text_probability"]
+        text_txt = "n/a" if text_p is None else f"{text_p:.3f}"
         print(f"  {example['pet_id']} (row {example['row_index']}): "
               f"raw p={example['risk_probability']:.3f} "
+              f"(lgbm={example['lightgbm_probability']:.3f} text={text_txt} "
+              f"w={example['text_weight']:.2f}) "
               f"calibrated p={example['risk_probability_calibrated']:.3f} "
               f"priority={example['priority_key']} factor_source={example['factor_source']} "
               f"margin={factors.get('predicted_margin', float('nan')):.3f} "
@@ -712,8 +761,10 @@ def main(argv: list[str] | None = None) -> int:
     }
     args.metrics_out.parent.mkdir(parents=True, exist_ok=True)
     args.metrics_out.write_text(json.dumps(metrics_payload, indent=2, default=str), encoding="utf-8")
-    print(f"\nSaved artifact: {args.out}")
+    print(f"\nSaved artifact: {args.out} ({args.out.stat().st_size / 1024:.0f} KB)")
     print(f"Saved metrics:  {args.metrics_out}")
+    print(f"Variant: {best_lgbm} | trees={getattr(final_model, 'best_iteration_', 'n/a')} "
+          f"| text_weight={getattr(final_model, 'text_weight_', 0.0):.2f}")
     if not args.smoke:
         print("Note: PROJECT_BRIEF.md attributes its variants 3-5 to GroupKFold by RescuerID, but its "
               "variant 5 (with rescuer_total_posts) beats variant 4, which a strict by-rescuer split "

@@ -12,8 +12,14 @@ Contract
 * optionally carries ``RescuerID``.
 
 and always returns a float32 DataFrame with exactly ``FEATURE_COLUMNS`` in the
-same order.  Nothing here is a business assumption: prices, vouchers and
-conversion rates are SIMULATIONS and live in ``core/batch_sim.py``.
+same order.
+
+``build_listing_matrix`` is what the shipped model actually consumes: the 46
+numeric columns of ``build_features`` plus 3 native LightGBM categorical columns
+(raw Kaggle codes, not one-hot) -- 49 columns in total, the variant B/C design
+matrix of ``reports/ablation_upgrade.md``.  Nothing here is a business
+assumption: prices, vouchers and conversion rates are SIMULATIONS and live in
+``core/batch_sim.py``.
 """
 
 from __future__ import annotations
@@ -29,6 +35,10 @@ FEE_CAP_MYR = 1000.0  # only 44 records are > RM 500 and the maximum is RM 3,000
 QUANTITY_MAX = 20
 KLANG_VALLEY_STATE_CODES = (41326, 41401)  # Selangor, Kuala Lumpur (83.7% of rows)
 RESCUER_COLD_START_POSTS = 1.0  # unseen rescuer -> treated as a 1-post micro-rescuer
+# Kaggle breed_labels.csv maps BreedID 307 to "Mixed Breed".  That file is not
+# redistributed here, so the flag is named after the code it tests
+# (``breed1_is_307``) instead of claiming the label; see TRAIN_REPORT.md.
+MIXED_BREED_CODE = 307
 
 TYPE_LABELS = {"dog": 1, "cat": 2}
 GENDER_LABELS = {"male": 1, "female": 2, "mixed": 3}
@@ -57,7 +67,17 @@ FEATURE_COLUMNS: tuple[str, ...] = (
     "rescuer_total_posts", "rescuer_cold_start",
     # text availability signals
     "desc_len", "desc_words", "desc_is_empty", "name_is_empty",
+    # listing-level extras of the production recipe (variant B/C, see
+    # reports/ablation_upgrade.md); `age_log1p`, `no_photo` and `is_free` of the
+    # ablation are the `age_log1p`, `photo_is_zero` and `fee_is_free` above
+    "photo_per_pet", "desc_upper_ratio", "desc_exclam_count",
+    "has_name", "has_desc", "breed1_is_307",
 )
+
+#: Native LightGBM categorical columns of the listing matrix: raw Kaggle codes
+#: (Breed1 / Breed2 / State) cast to pandas ``category`` dtype, never one-hot.
+CATEGORICAL_COLUMNS: tuple[str, ...] = ("cat_breed1", "cat_breed2", "cat_state")
+CATEGORICAL_SOURCES: tuple[str, ...] = ("Breed1", "Breed2", "State")
 
 
 def _series(df: pd.DataFrame, column: str) -> pd.Series:
@@ -108,6 +128,16 @@ def build_text_corpus(df: pd.DataFrame) -> pd.Series:
     name = clean_text(_series(df, "Name"))
     desc = clean_text(_series(df, "Description"))
     return (name + " " + desc).str.strip()
+
+
+def build_description_corpus(df: pd.DataFrame) -> pd.Series:
+    """Text the blended text head sees: the cleaned ``Description`` alone.
+
+    The ablation (``reports/ablation_upgrade.md``) fitted its text model on the
+    description only, without the pet name; the production blend uses the same
+    corpus so the reported numbers carry over.
+    """
+    return clean_text(_series(df, "Description"))
 
 
 def _age_band(age: pd.Series) -> pd.Series:
@@ -244,8 +274,57 @@ def build_features(
     out["desc_is_empty"] = (desc.str.len() == 0).astype("float64")
     out["name_is_empty"] = (name.str.len() == 0).astype("float64")
 
+    # --- listing-level extras (variant B/C of reports/ablation_upgrade.md) ----
+    # every one of them is row-local: it depends on this row only, so it cannot
+    # carry information across a GroupKFold split
+    out["photo_per_pet"] = photo.fillna(0.0) / qty.fillna(1.0)
+
+    letters = desc.str.count(r"[A-Za-z]")
+    upper = desc.str.count(r"[A-Z]")
+    out["desc_upper_ratio"] = np.where(letters > 0, upper / letters.clip(lower=1), 0.0)
+    out["desc_exclam_count"] = desc.str.count(r"!").astype("float64")
+    out["has_name"] = (name.str.len() > 0).astype("float64")
+    out["has_desc"] = (desc.str.len() > 0).astype("float64")
+    out["breed1_is_307"] = (_numeric(df, "Breed1") == MIXED_BREED_CODE).astype("float64")
+
     out = out.reindex(columns=list(FEATURE_COLUMNS))
     return out.astype("float32")
+
+
+def build_listing_matrix(
+    df: pd.DataFrame,
+    rescuer_counts: Mapping | pd.Series | None = None,
+    default_rescuer_posts: float = RESCUER_COLD_START_POSTS,
+    categories: Mapping[str, object] | None = None,
+) -> pd.DataFrame:
+    """The 49-column matrix the shipped model consumes: features + categoricals.
+
+    ``build_features`` returns 46 float32 columns; this adds the three native
+    LightGBM categorical columns (raw Kaggle codes, pandas ``category`` dtype).
+
+    ``categories`` maps a categorical column to the category values seen at fit
+    time.  Pass the saved ``model.categories_`` at inference time so the frame
+    given to LightGBM has the very same dtypes as the frame it was trained on;
+    an unseen code becomes NaN (missing), which is what the trees were trained
+    to handle.  Without it the categories are re-derived from the rows given.
+    """
+    if df is None:
+        df = pd.DataFrame()
+    if not isinstance(df, pd.DataFrame):
+        df = pd.DataFrame(df)
+
+    out = build_features(df, rescuer_counts, default_rescuer_posts).reset_index(drop=True)
+    for column, source in zip(CATEGORICAL_COLUMNS, CATEGORICAL_SOURCES):
+        codes = _numeric(df, source).fillna(-1).astype("int32").to_numpy()
+        known = None if categories is None else categories.get(column)
+        if known is None:
+            out[column] = pd.Categorical(codes)
+        else:
+            known_arr = np.asarray(known)
+            # position of each code inside the fit-time categories; unknown -> -1 (NaN)
+            positions = pd.Index(known_arr).get_indexer(codes)
+            out[column] = pd.Categorical.from_codes(positions, categories=known_arr)
+    return out
 
 
 def rescuer_counts_from(df: pd.DataFrame) -> pd.Series:

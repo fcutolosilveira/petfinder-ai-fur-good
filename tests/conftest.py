@@ -100,8 +100,12 @@ def tiny_frame() -> pd.DataFrame:
 
 @pytest.fixture
 def fitted_bundle(tmp_path: Path, tiny_frame: pd.DataFrame) -> dict[str, Any]:
-    """A tiny fitted ``PetFinderRiskModel`` + calibrator, also dumped to disk."""
-    from core.model import IsotonicCalibrator, PetFinderRiskModel
+    """A tiny fitted ``PetFinderRiskModel`` + calibrator, also dumped to disk.
+
+    Mirrors the shipped artifact: the in-fold text head is on, the blend is
+    ``0.90 * LightGBM + 0.10 * text`` and the calibrator is Platt.
+    """
+    from core.model import PetFinderRiskModel, PlattCalibrator
 
     y = target_from(tiny_frame).to_numpy()
     model = PetFinderRiskModel(
@@ -111,10 +115,11 @@ def fitted_bundle(tmp_path: Path, tiny_frame: pd.DataFrame) -> dict[str, Any]:
         n_jobs=1,
         random_state=7,
     ).fit(tiny_frame, y)
-    calibrator = IsotonicCalibrator().fit(model.predict_proba(tiny_frame)[:, 1], y)
+    calibrator = PlattCalibrator().fit(model.predict_proba(tiny_frame)[:, 1], y)
     bundle: dict[str, Any] = {
         "model": model,
         "calibrator": calibrator,
+        "best_variant": "C_blend_90",
         "metrics": {},
         "trained_at": "2026-01-01T00:00:00+00:00 (synthetic test bundle)",
     }

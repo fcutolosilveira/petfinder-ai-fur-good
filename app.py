@@ -545,9 +545,10 @@ def _render_score(result: dict[str, Any]) -> None:
             st.dataframe(pd.DataFrame(rows), hide_index=True)
         st.caption(
             f"Base value (bias) {factors['bias']:+.3f} -> raw margin "
-            f"{factors['predicted_margin']:+.3f}. Positive contributions push the stall risk up, "
-            "negative ones push it down; the isotonic calibrator maps the margin to the final "
-            "probability afterwards."
+            f"{factors['predicted_margin']:+.3f} of the LightGBM head. Positive contributions push "
+            "the stall risk up, negative ones push it down; that head is blended 90/10 with the "
+            "TF-IDF text head and the Platt calibrator maps the blend to the final probability "
+            "afterwards."
         )
     elif result["signals"]:
         st.markdown("**Why (HEURISTIC fallback signals - NOT a model result)**")

@@ -18,15 +18,19 @@ import pytest
 from conftest import REPO_ROOT, make_listing
 from core import batch_sim
 from core.features import (
+    CATEGORICAL_COLUMNS,
     FEATURE_COLUMNS,
+    MIXED_BREED_CODE,
+    build_description_corpus,
     build_features,
+    build_listing_matrix,
     build_text_corpus,
     clean_text,
     records_to_frame,
     rescuer_counts_from,
     target_from,
 )
-from core.model import IsotonicCalibrator, PetFinderRiskModel
+from core.model import IsotonicCalibrator, PetFinderRiskModel, PlattCalibrator
 from core.scoring import (
     ASSUMED_GUARDRAILS,
     FEATURE_LABELS,
@@ -199,6 +203,58 @@ class TestFeatures:
         )
         assert corpus.iloc[0] == "Milo Friendly pup"
 
+    def test_text_corpus_joins_name_and_description(self):
+        corpus = build_text_corpus(
+            pd.DataFrame([make_listing(Name="Milo", Description="  Friendly   pup ")])
+        )
+        assert corpus.iloc[0] == "Milo Friendly pup"
+
+    def test_description_corpus_is_the_description_alone(self):
+        corpus = build_description_corpus(
+            pd.DataFrame([make_listing(Name="Milo", Description="  Friendly   pup ")])
+        )
+        assert list(corpus) == ["Friendly pup"]
+        assert list(build_description_corpus(pd.DataFrame([make_listing(Description=None)]))) == [""]
+
+    def test_listing_matrix_is_46_numeric_plus_3_native_categoricals(self, tiny_frame):
+        matrix = build_listing_matrix(tiny_frame)
+        assert matrix.shape == (len(tiny_frame), 49)
+        assert tuple(matrix.columns) == FEATURE_COLUMNS + CATEGORICAL_COLUMNS
+        for column in CATEGORICAL_COLUMNS:
+            assert isinstance(matrix[column].dtype, pd.CategoricalDtype)
+        numeric = matrix.drop(columns=list(CATEGORICAL_COLUMNS))
+        assert all(np.issubdtype(dtype, np.floating) for dtype in numeric.dtypes)
+        assert len(FEATURE_COLUMNS) == 46 and len(CATEGORICAL_COLUMNS) == 3
+
+    def test_listing_matrix_keeps_the_raw_breed_code_and_flags_307(self, tiny_frame):
+        frame = pd.DataFrame(
+            [
+                make_listing(Breed1=MIXED_BREED_CODE),
+                make_listing(Breed1=129),
+                make_listing(Breed1=None),
+            ]
+        )
+        matrix = build_listing_matrix(frame)
+        assert list(matrix["breed1_is_307"]) == [1.0, 0.0, 0.0]
+        # raw Kaggle code, never one-hot; a missing code becomes -1
+        assert matrix["cat_breed1"].astype("float64").tolist() == [307.0, 129.0, -1.0]
+        assert matrix["cat_breed1"].cat.categories.tolist() == [-1, 129, 307]
+
+    def test_listing_matrix_reuses_the_fit_time_categories(self, tiny_frame):
+        train = build_listing_matrix(pd.DataFrame([make_listing(Breed1=129, State=41326)]))
+        categories = {c: train[c].cat.categories for c in CATEGORICAL_COLUMNS}
+        unseen = build_listing_matrix(
+            pd.DataFrame([make_listing(Breed1=9999, State=99999)]), categories=categories
+        )
+        assert unseen["cat_breed1"].cat.categories.tolist() == [129]
+        assert unseen["cat_breed1"].isna().all()
+        assert unseen["cat_state"].isna().all()
+
+    def test_listing_matrix_handles_an_empty_frame(self):
+        matrix = build_listing_matrix(pd.DataFrame())
+        assert matrix.empty
+        assert tuple(matrix.columns) == FEATURE_COLUMNS + CATEGORICAL_COLUMNS
+
     def test_records_to_frame_and_target_from(self):
         frame = records_to_frame([make_listing(), make_listing(AdoptionSpeed=4)])
         assert len(frame) == 2
@@ -331,7 +387,7 @@ class TestScoring:
         assert result["priority_key"] == priority_band(result["risk_probability_calibrated"])["key"]
         # a loaded LightGBM bundle explains the listing with real pred_contrib factors
         assert result["factor_source"] == "lightgbm_pred_contrib"
-        assert result["model_variant"] in {None, "lgbm_tabular", "lgbm_text"}
+        assert result["model_variant"] == "C_blend_90"
 
     def test_real_factors_are_exact_lightgbm_contributions(self, fitted_bundle):
         result = score_animal(
@@ -350,10 +406,19 @@ class TestScoring:
             expected = "increases_risk" if entry["contribution"] > 0 else "decreases_risk"
             assert entry["direction"] == expected
             assert entry["label"] != ""
-        # bias + all contributions == raw margin, and sigmoid(margin) == raw probability
+        # bias + all contributions == the LightGBM margin, and sigmoid(margin) is the
+        # LightGBM head of the blend; the shipped score adds 0.10 x the text head
         margin = factors["predicted_margin"]
+        frame = pd.DataFrame([make_listing(PhotoAmt=0, Description="", Age=48)])
+        parts = fitted_bundle["model"].predict_parts(frame)
         expected_probability = 1.0 / (1.0 + float(np.exp(-margin)))
-        assert expected_probability == pytest.approx(result["risk_probability"], abs=1e-6)
+        assert expected_probability == pytest.approx(float(parts["lightgbm"][0]), abs=1e-6)
+        assert result["risk_probability"] == pytest.approx(float(parts["blend"][0]), abs=1e-9)
+        weight = float(parts["text_weight"])
+        assert result["risk_probability"] == pytest.approx(
+            (1.0 - weight) * float(parts["lightgbm"][0]) + weight * float(parts["text"][0]),
+            abs=1e-9,
+        )
         # the readable reasons are the same factors, on the log-odds scale
         assert result["top_reasons"]
         assert all("log-odds" in reason for reason in result["top_reasons"])
@@ -537,9 +602,9 @@ class TestBatchSimulation:
         assert batch_sim.VERIFIED_STALL_BASE_RATE == pytest.approx(0.28)
         # Top-10% precision of the SHIPPED cold_start model (see TRAIN_REPORT.md);
         # the legacy 0.676 / 2.41x figure was a warm_history (optimistic) reference.
-        assert batch_sim.VERIFIED_TOP10_PRECISION == pytest.approx(0.572)
+        assert batch_sim.VERIFIED_TOP10_PRECISION == pytest.approx(0.659)
         assert batch_sim.VERIFIED_RANDOM_TOP10_PRECISION == pytest.approx(0.280)
-        assert "57.2%" in batch_sim.IS_SIMULATION_NOTICE
+        assert "65.9%" in batch_sim.IS_SIMULATION_NOTICE
         assert "67.6%" not in batch_sim.IS_SIMULATION_NOTICE
 
     @pytest.mark.skipif(
@@ -554,7 +619,7 @@ class TestBatchSimulation:
         assert metrics["selected_protocol"] == "cold_start"
         shipped = metrics["variants"]["cold_start"][metrics["best_variant"]]["precision_top10"]
         assert batch_sim.VERIFIED_TOP10_PRECISION == pytest.approx(shipped, abs=1e-3)
-        assert metrics["best_variant"] == "lgbm_tabular"
+        assert metrics["best_variant"] == "C_blend_90"
 
     def test_batch_is_deterministic_for_a_fixed_seed(self):
         first = batch_sim.simulate_group_buy_batch(20, seed=7)
@@ -643,9 +708,9 @@ class TestBatchSimulation:
 
     def test_verified_offline_numbers_are_reported_unchanged(self):
         month = batch_sim.monthly_unit_economics(500)
-        assert month["offline_top10_precision_verified"] == pytest.approx(0.572)
+        assert month["offline_top10_precision_verified"] == pytest.approx(0.659)
         assert month["offline_random_precision_verified"] == pytest.approx(0.28)
-        assert month["offline_top10_lift_verified"] == pytest.approx(2.043, abs=1e-3)
+        assert month["offline_top10_lift_verified"] == pytest.approx(2.354, abs=1e-3)
 
 
 class TestPublishedPriceCalibration:
@@ -759,7 +824,7 @@ class TestVoucherAllocation:
         assert result["n_candidates"] == 6
         assert result["n_allocated"] == 3
         assert result["model_source"] == "heuristic_fallback"
-        assert "57.2%" in result["notice"]
+        assert "65.9%" in result["notice"]
         assert "cold_start" in result["notice"]
         assert "67.6%" not in result["notice"]
 
@@ -845,8 +910,12 @@ class TestModel:
     def test_ablations_drop_the_right_components(self, tiny_frame):
         no_text, _ = self._fit(tiny_frame, use_text=False, use_rescuer_history=False)
         assert no_text.vectorizer_ is None
+        assert no_text.text_clf_ is None
         assert no_text.rescuer_counts_ is None
-        assert no_text.feature_names() == list(FEATURE_COLUMNS)
+        assert no_text.text_weight_ == 0.0
+        # the tabular head is unchanged: 46 numeric + 3 native categorical = 49
+        assert no_text.feature_names() == list(FEATURE_COLUMNS) + list(CATEGORICAL_COLUMNS)
+        assert no_text.n_features_in_ == 49
         # without a rescuer table every listing is a cold-start micro-rescuer
         feats = build_features(tiny_frame, no_text.rescuer_counts_)
         assert bool((feats["rescuer_total_posts"] == 1.0).all())
@@ -855,8 +924,22 @@ class TestModel:
         blank = tiny_frame.assign(Description="", Name="")
         model, _ = self._fit(blank)
         assert model.vectorizer_ is None
-        assert model.feature_names() == list(FEATURE_COLUMNS)
+        assert model.feature_names() == list(FEATURE_COLUMNS) + list(CATEGORICAL_COLUMNS)
+        parts = model.predict_parts(blank)
+        assert parts["text"] is None
+        assert float(parts["text_weight"]) == 0.0
+        assert np.allclose(parts["blend"], parts["lightgbm"])
         assert model.predict_proba(blank).shape == (len(blank), 2)
+
+    def test_predict_parts_is_the_weighted_blend(self, tiny_frame):
+        model, _ = self._fit(tiny_frame, text_weight=0.10)
+        assert float(model.text_weight_) == pytest.approx(0.10)
+        parts = model.predict_parts(tiny_frame)
+        weight = float(parts["text_weight"])
+        expected = (1.0 - weight) * parts["lightgbm"] + weight * parts["text"]
+        assert np.allclose(parts["blend"], expected, atol=1e-12)
+        assert np.allclose(model.predict_proba(tiny_frame)[:, 1], parts["blend"], atol=1e-12)
+        assert model.text_terms().empty is False
 
     def test_feature_values_align_with_the_fitted_matrix(self, tiny_frame):
         model, _ = self._fit(tiny_frame)
@@ -864,21 +947,60 @@ class TestModel:
         values = model.feature_values(sample)
         assert list(values.columns) == model.feature_names()
         assert values.shape == (3, model.n_features_in_)
-        # desc_words is NaN for an empty description, so compare with equal_nan
-        assert np.allclose(
-            values.to_numpy(), np.asarray(model._matrix(sample).todense()), equal_nan=True
+        # categories are their raw Kaggle codes; desc_words is NaN when empty
+        frame = model.listing_frame(sample)
+        expected = pd.DataFrame(
+            {c: frame[c].astype("float64").to_numpy() for c in frame.columns}
         )
+        assert np.allclose(values.to_numpy(), expected.to_numpy(), equal_nan=True)
 
-    def test_contributions_sum_to_the_raw_margin(self, tiny_frame):
-        model, _ = self._fit(tiny_frame)
+    def test_contributions_sum_to_the_lightgbm_margin(self, tiny_frame):
+        model, _ = self._fit(tiny_frame, text_weight=0.10)
         sample = tiny_frame.head(4)
         contrib = model.contributions(sample)
         assert len(contrib) == 4
         assert list(contrib.columns) == model.feature_names() + ["__bias__"]
         assert np.isfinite(contrib.to_numpy()).all()
         margin = contrib.drop(columns="__bias__").sum(axis=1) + contrib["__bias__"]
-        proba = np.clip(model.predict_proba(sample)[:, 1], 1e-9, 1.0 - 1e-9)
-        assert np.allclose(margin.to_numpy(), np.log(proba / (1.0 - proba)), atol=1e-6)
+        # SHAP values explain the LightGBM head, not the 0.90/0.10 text blend
+        head = np.clip(model.predict_parts(sample)["lightgbm"], 1e-9, 1.0 - 1e-9)
+        assert np.allclose(margin.to_numpy(), np.log(head / (1.0 - head)), atol=1e-6)
+
+
+class TestPlattCalibrator:
+    """The calibrator the shipped artifact carries (sigmoid(a * logit(p) + b))."""
+
+    def test_is_monotone_and_bounded(self):
+        rng = np.random.default_rng(0)
+        raw = rng.random(400)
+        y = (raw + rng.normal(0, 0.25, 400) > 0.6).astype(int)
+        calibrator = PlattCalibrator().fit(raw, y)
+        grid = np.linspace(0.001, 0.999, 50)
+        calibrated = calibrator.transform(grid)
+        assert np.all(np.diff(calibrated) > 0)  # strictly monotone: ranking preserved
+        assert calibrated.min() >= 0.0 and calibrated.max() <= 1.0
+        assert np.all(np.diff(calibrator.transform(np.sort(raw))) >= 0)
+
+    def test_learns_the_intercept_on_a_constant_score(self):
+        calibrator = PlattCalibrator().fit(np.full(200, 0.3), [1] * 60 + [0] * 140)
+        calibrated = float(calibrator.transform([0.3])[0])
+        assert calibrated == pytest.approx(0.30, abs=0.02)
+
+    def test_out_of_range_inputs_are_clipped(self):
+        calibrator = PlattCalibrator().fit([0.1, 0.4, 0.9], [0, 0, 1])
+        clipped = calibrator.transform([-3.0, 0.5, 7.0])
+        assert clipped.min() >= 0.0 and clipped.max() <= 1.0
+        assert np.isfinite(clipped).all()
+
+    def test_ranking_of_the_raw_scores_is_kept(self):
+        rng = np.random.default_rng(1)
+        raw = rng.random(300)
+        y = (raw + rng.normal(0, 0.2, 300) > 0.55).astype(int)
+        calibrator = PlattCalibrator().fit(raw, y)
+        calibrated = calibrator.transform(raw)
+        assert np.array_equal(np.argsort(raw, kind="mergesort"),
+                              np.argsort(calibrated, kind="mergesort"))
+        assert calibrator.a_ > 0.0
 
 
 class TestIsotonicCalibrator:
@@ -937,15 +1059,15 @@ class TestTrainingScriptSmoke:
         assert set(payload["variants"]["cold_start"]) == {
             "logreg_numeric",
             "text_only",
-            "lgbm_tabular",
-            "lgbm_text",
+            "B_listing_features",
+            "C_blend_90",
         }
         assert set(payload["variants"]["warm_history"]) == {
             "logreg_numeric",
             "text_only",
-            "lgbm_tabular",
-            "lgbm_text",
-            "lgbm_text_rescuer",
+            "B_listing_features",
+            "C_blend_90",
+            "D_rescuer_history",
         }
         for variants in payload["variants"].values():
             for metrics in variants.values():
@@ -955,11 +1077,13 @@ class TestTrainingScriptSmoke:
                             "lift_top05", "lift_top10", "lift_top20", "pr_auc"):
                     assert key in metrics
         assert "brief_reference" in payload
-        assert payload["best_variant"] in {"lgbm_tabular", "lgbm_text"}
+        # only the two listing-matrix variants may be exported (never D_rescuer_history)
+        assert payload["best_variant"] in {"B_listing_features", "C_blend_90"}
 
         calibration = payload["calibration"]
         assert calibration["protocol"] == "cold_start"
-        assert calibration["method"] == "isotonic"
+        assert calibration["method"] == "platt"
+        assert set(calibration["params"]) == {"a", "b"}
         assert 0.0 <= calibration["brier_after"] <= 1.0
         assert "precision_top10" in calibration["calibrated_metrics"]
         assert set(payload["reliability"]) == {"uncalibrated", "calibrated"}
@@ -982,10 +1106,23 @@ class TestTrainingScriptSmoke:
             assert factors["positive"] or factors["negative"]
             assert example["top_reasons"]
             assert example["listing"]["PetID"] == example["pet_id"]
+            # the factor margin explains the LightGBM head of the 0.90/0.10 blend
             margin = factors["predicted_margin"]
             assert 1.0 / (1.0 + np.exp(-margin)) == pytest.approx(
-                example["risk_probability"], abs=1e-6
+                example["lightgbm_probability"], abs=1e-6
             )
+            weight = example["text_weight"]
+            text_head = example["text_probability"]
+            if text_head is None:
+                assert weight == 0.0
+                assert example["risk_probability"] == pytest.approx(
+                    example["lightgbm_probability"], abs=1e-9
+                )
+            else:
+                assert example["risk_probability"] == pytest.approx(
+                    (1.0 - weight) * example["lightgbm_probability"] + weight * text_head,
+                    abs=1e-9,
+                )
         calibrated = [e["risk_probability_calibrated"] for e in examples]
         assert calibrated[0] >= calibrated[1] >= calibrated[2]
 

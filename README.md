@@ -68,10 +68,12 @@ Facts, assumptions and simulations never appear mixed in the UI or in the API.
 - 50.8% of animals come from micro-rescuers with 1-5 listings; sterilisation itself
   does not accelerate adoption in this data - medical *uncertainty* and age weigh.
 - Offline ranking quality of the **shipped model** (`artifacts/model.joblib`, variant
-  `lgbm_tabular`, PRIMARY protocol `cold_start`): picking the top 10% by model risk
-  finds stalled animals **57.2%** of the time vs. **28.0%** for random picks, a
-  **2.04x** lift (AUC 0.7135, PR-AUC 0.4761, Brier 0.1806). Full numbers, per-slice
-  error analysis and real per-listing explanations: `TRAIN_REPORT.md`.
+  `C_blend_90`: 0.90 x regularised LightGBM on the 49-column listing matrix + 0.10 x
+  in-fold TF-IDF `LogisticRegression` on `Description`, PRIMARY protocol `cold_start`):
+  picking the top 10% by model risk finds stalled animals **65.9%** of the time vs.
+  **28.0%** for random picks, a **2.35x** lift (AUC 0.7542, PR-AUC 0.5470, Brier
+  0.1676). Full numbers, per-slice error analysis and real per-listing explanations:
+  `TRAIN_REPORT.md`.
 - The **67.6% / 2.41x** figure (and the 0.7758 AUC) that `PROJECT_BRIEF.md` records for
   variant 5 is an **old optimistic reference** only: that variant uses
   `rescuer_total_posts`, which is informative solely under the `warm_history` protocol.
@@ -114,7 +116,7 @@ Each default carries its source in the `core/batch_sim.py` comment and in the UI
 - Revenue, clinic payout, margin, subsidy pool, voucher allocation and the
   "pets served" figure. The app shows a `SIMULATED CHECKOUT / ESCROW` badge and the
   `IS_SIMULATION_NOTICE` text on the batch tab.
-- The 57.2% vs 28.0% comparison is an offline prioritisation proxy, **not** a causal
+- The 65.9% vs 28.0% comparison is an offline prioritisation proxy, **not** a causal
   effect of handing out a voucher.
 
 ## Two evaluation protocols (read this before quoting a number)
@@ -132,16 +134,17 @@ baselines recorded in `PROJECT_BRIEF.md` predate this split; the brief now carri
 note explaining that those rows are an **old optimistic `warm_history` reference**:
 the variants using `rescuer_total_posts` (including the 0.7758 AUC / 67.6% / 2.42x
 entry) cannot be reproduced under `cold_start`, and they are **not** the shipped model.
-The exported artifact is **selected on the PRIMARY protocol**: `lgbm_tabular`,
-AUC 0.7135, PR-AUC 0.4761, Brier 0.1806, Top-10% precision **57.2%** (2.04x over the
+The exported artifact is **selected on the PRIMARY protocol**: `C_blend_90`,
+AUC 0.7542, PR-AUC 0.5470, Brier 0.1676, Top-10% precision **65.9%** (2.35x over the
 28.0% base rate). `core/batch_sim.py::VERIFIED_TOP10_PRECISION` holds exactly that
 number, so the app and the simulation never display the legacy 67.6% as a result.
 Measured detail and the reconciliation against the brief: `TRAIN_REPORT.md`.
 
-Anti-leakage: the TF-IDF vectorizer, the text model, the LightGBM trees and the
-rescuer-count table are all fitted inside each fold. Probability calibration is an
-isotonic fit on out-of-fold scores, so Brier scores and the reliability table are
-honest; they are also reported before/after calibration.
+Anti-leakage: the TF-IDF vectorizer, the text head, the LightGBM trees, the
+early-stopping probe and the rescuer-count table are all fitted inside each fold.
+Probability calibration is a cross-fitted Platt (logistic) fit on out-of-fold scores,
+so Brier scores and the reliability table are honest; they are also reported
+before/after calibration.
 
 Per-listing output of `core.scoring.score_animal`: `risk_probability` (raw),
 `risk_probability_calibrated`, `priority_key` / `priority_label` (P1/P2/P3, a policy
@@ -193,12 +196,17 @@ page; age >255 and fee >RM 1,000 are clipped and explained in a warning.
 ```
 app.py                  thin Streamlit UI (English), two tabs
 core/features.py        shared feature engineering + FEATURE_COLUMNS contract
-core/model.py           PetFinderRiskModel (LightGBM + in-fold TF-IDF), IsotonicCalibrator
+core/model.py           PetFinderRiskModel (regularised LightGBM + in-fold TF-IDF text
+                        head), PlattCalibrator (shipped), IsotonicCalibrator
 core/scoring.py         load_model, validate_record, score_animal, score_batch,
                         score_frame, priority bands, ASSUMED_GUARDRAILS
 core/batch_sim.py       SIMULATION: SimulationAssumptions, escrow steps, monthly
                         unit economics, voucher allocation
 notebooks/train_model.py  CV training script (mirror of the public Kaggle Notebook)
+notebooks/kaggle_submission.ipynb  self-contained public Kaggle notebook: pastes
+                        core/features.py + core/model.py inline, runs both protocols,
+                        writes the four writeup figures, 3 pred_contrib examples and
+                        the unit-economics block
 artifacts/              model.joblib (git-ignored, re-export with the training
                         script) + metrics.json; the smoke_* files are synthetic-only
                         and git-ignored as well
