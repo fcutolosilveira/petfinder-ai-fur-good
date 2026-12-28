@@ -9,7 +9,9 @@ and execute the pasted cells on the synthetic frame.
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -57,6 +59,18 @@ def _exec_cells(notebook: dict, *tags: str) -> dict:
     return namespace
 
 
+def _ablation_module():
+    """Import ``scripts/ablation_upgrade.py`` the way ``test_ablation_upgrade.py`` does."""
+    spec = importlib.util.spec_from_file_location(
+        "ablation_upgrade_for_notebook", REPO_ROOT / "scripts" / "ablation_upgrade.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("ablation_upgrade_for_notebook", module)
+    spec.loader.exec_module(module)
+    return module
+
+
 @pytest.fixture(scope="module")
 def notebook() -> dict:
     return json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
@@ -66,6 +80,12 @@ def notebook() -> dict:
 def pasted_namespace(notebook: dict) -> dict:
     """The two cells the notebook pastes from ``core/``, executed."""
     return _exec_cells(notebook, "features", "model")
+
+
+@pytest.fixture(scope="module")
+def protocol_namespace(notebook: dict) -> dict:
+    """The pasted cells plus the protocol cell: labels, folds and error analysis."""
+    return _exec_cells(notebook, "features", "model", "protocol")
 
 
 class TestNotebookFile:
@@ -212,3 +232,80 @@ class TestPastedSourcesMatchCore:
         np.testing.assert_allclose(
             1.0 / (1.0 + np.exp(-(factors.sum(axis=1) + bias))), lightgbm, atol=1e-6
         )
+
+
+class TestAblationTableFoldSignatureAndPhotoSlice:
+    """The three things the writeup quotes out of the notebook's own output.
+
+    The A / B / C_blend_90 / D ablation table, the ``GroupKFold(5, groups=RescuerID)``
+    fold signature of ``reports/ablation_upgrade.md`` and the ``PhotoAmt == 0`` error
+    slice.  They are checked headless here so a later edit cannot silently drop them.
+    """
+
+    def test_fold_signature_matches_the_ablation_report(self, protocol_namespace, tiny_frame):
+        assert protocol_namespace["REFERENCE_FOLD_SIGNATURE"] == "402a7409d04d"
+        ablation = _ablation_module()
+        y = target_from(tiny_frame).to_numpy()
+        notebook_folds = protocol_namespace["make_folds"](tiny_frame, y, 3)
+        report_folds = ablation.make_folds(tiny_frame, y, 3)
+        # same folds, same hash: the notebook split is the one the report was built on
+        assert [va.tolist() for _, va in notebook_folds] == [va.tolist() for _, va in report_folds]
+        assert protocol_namespace["fold_signature"](notebook_folds) == ablation.fold_signature(
+            report_folds
+        )
+
+    def test_cold_start_split_holds_no_rescuer_on_both_sides(self, protocol_namespace, tiny_frame):
+        y = target_from(tiny_frame).to_numpy()
+        folds = protocol_namespace["make_folds"](tiny_frame, y, 3)
+        assert protocol_namespace["cold_start_overlap"](tiny_frame, folds) == 0
+        assert sum(len(va) for _, va in folds) == len(tiny_frame)
+
+    def test_run_cell_prints_the_signature_before_the_cross_validation(self, notebook):
+        source = _code_cells(notebook, "run")[0]["source"]
+        assert "fold signature" in source
+        assert "REFERENCE_FOLD_SIGNATURE" in source
+        assert "cold_start_overlap(df, COLD_FOLDS)" in source
+        assert source.index("COLD_SIGNATURE = fold_signature") < source.index("run_cv(")
+
+    def test_ablation_labels_cover_every_variant(self, notebook, protocol_namespace):
+        labels = protocol_namespace["ABLATION_LABELS"]
+        order = protocol_namespace["TABLE_ORDER"]
+        variants = {name for group in protocol_namespace["PROTOCOL_VARIANTS"].values() for name in group}
+        assert set(order) == variants
+        assert set(labels) == variants
+        # A_logreg_numeric, not the report's A_baseline: that row was a 40-feature LightGBM
+        assert labels["logreg_numeric"] == "A_logreg_numeric"
+        assert labels["B_listing_features"] == "B_listing_features"
+        assert labels["C_blend_90"] == "C_blend_90"
+        assert labels["D_rescuer_history"] == "D_rescuer_history"
+        assert "C_text_only" in labels["text_only"]
+        # the table is displayed under those names, in the report's order
+        run_cell = _code_cells(notebook, "run")[0]["source"]
+        assert "results_table(COLD_START)" in run_cell
+        assert "ABLATION_LABELS[name]" in run_cell
+        assert "for name in TABLE_ORDER:" in run_cell
+
+    def test_error_analysis_reports_the_photo_amt_zero_slice(self, protocol_namespace, tiny_frame):
+        y = target_from(tiny_frame).to_numpy()
+        oof = np.full(len(y), float(y.mean()), dtype="float64")
+        analysis = protocol_namespace["error_analysis"](
+            tiny_frame, y, oof, np.ones(len(y), dtype="int64")
+        )
+        by_photos = analysis["by_photos"]
+        assert by_photos["0 photos"]["n"] == int((tiny_frame["PhotoAmt"] == 0).sum())
+        assert by_photos["1+ photos"]["n"] == int((tiny_frame["PhotoAmt"] >= 1).sum())
+        bands = ("1-3 photos", "4-9 photos", "10+ photos")
+        assert sum(by_photos[name]["n"] for name in bands) == by_photos["1+ photos"]["n"]
+        zero = by_photos["0 photos"]
+        assert zero["gap"] == pytest.approx(zero["mean_predicted"] - zero["observed_stalled_rate"])
+
+    def test_photo_zero_slice_is_printed_and_plotted(self, notebook):
+        figure_source = _code_cells(notebook, "figure")[-1]["source"]
+        assert 'analysis["by_photos"]["0 photos"]' in figure_source
+        assert '("by_photos", "Photos (PhotoAmt)"' in figure_source
+        assert 'figsize=(20.5, 7.4)' in figure_source
+        text = "\n".join(cell["source"] for cell in notebook["cells"])
+        assert "PhotoAmt == 0" in text
+        # the write-up quotes the slice the cell prints, and says whose numbers they are
+        assert "mean predicted 0.543 against 0.625 observed" in text
+        assert "the `C_blend_90`\ncold_start OOF of the reference run" in text

@@ -204,9 +204,11 @@ core/batch_sim.py       SIMULATION: SimulationAssumptions, escrow steps, monthly
                         unit economics, voucher allocation
 notebooks/train_model.py  CV training script (mirror of the public Kaggle Notebook)
 notebooks/kaggle_submission.ipynb  self-contained public Kaggle notebook: pastes
-                        core/features.py + core/model.py inline, runs both protocols,
-                        writes the four writeup figures, 3 pred_contrib examples and
-                        the unit-economics block
+                        core/features.py + core/model.py inline, runs both protocols on
+                        the same GroupKFold(5) folds (signature 402a7409d04d printed),
+                        prints the A/B/C_blend_90/D ablation table, writes the four
+                        writeup figures (fig4 carries the PhotoAmt == 0 slice),
+                        3 pred_contrib examples and the unit-economics block
 artifacts/              model.joblib (git-ignored, re-export with the training
                         script) + metrics.json; the smoke_* files are synthetic-only
                         and git-ignored as well
